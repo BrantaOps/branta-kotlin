@@ -247,6 +247,150 @@ class QrParserTest {
         }
     }
 
+    private val usdcMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    private val usdtMint = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
+    private val solRecipient = "DcMXDhhFJnoutz8oisA9XKUZRAarDVDqtpGjAcjxcQYL"
+
+    @Test
+    fun `solana pay transfer binds the recipient and one token`() {
+        for ((mint, type) in listOf(usdcMint to DestinationType.UsdcSolana, usdtMint to DestinationType.UsdtSolana)) {
+            val parser = QrParser(
+                "solana:$solRecipient?spl-token=$mint&amount=1.5&branta_id=abc%2Bdef%3D&branta_secret=1234"
+            )
+            assertEquals(solRecipient, parser.destination, type.wire)
+            assertEquals(type, parser.destinationType)
+            assertEquals(1, parser.destinations.size)
+            assertTrue(parser.destinations.single().secretKey)
+            assertEquals(listOf(type), parser.expectedSecretKeyTypes)
+            assertEquals("abc+def=", parser.onChainEncryptionText)
+            assertEquals("1234", parser.onChainEncryptionSecret)
+            assertFalse(parser.hasUnverifiableInstruction)
+        }
+    }
+
+    @Test
+    fun `every solana rail binds the recipient and one type`() {
+        for (rail in DestinationType.SolanaTokenRails) {
+            val parser = QrParser("solana:$solRecipient?spl-token=${rail.mint}&branta_id=a&branta_secret=b")
+            assertEquals(solRecipient, parser.destination, rail.type.wire)
+            assertEquals(rail.type, parser.destinationType, rail.type.wire)
+            assertEquals(listOf(rail.type), parser.expectedSecretKeyTypes, rail.type.wire)
+        }
+    }
+
+    @Test
+    fun `solana pay amount is not part of the binding`() {
+        for (amount in listOf("1", "0.000001", "999999999999", "abc", "")) {
+            val parser = QrParser("solana:$solRecipient?spl-token=$usdcMint&amount=$amount&label=x&memo=y")
+            assertEquals(solRecipient, parser.destination, amount)
+            assertEquals(DestinationType.UsdcSolana, parser.destinationType, amount)
+            assertEquals(1, parser.destinations.size, amount)
+            assertFalse(parser.hasUnverifiableInstruction, amount)
+        }
+    }
+
+    @Test
+    fun `solana pay scheme and query keys are case-insensitive`() {
+        val parser = QrParser("SOLANA:$solRecipient?SPL-TOKEN=$usdtMint&Branta_Id=abc&BRANTA_SECRET=1234")
+        assertEquals(solRecipient, parser.destination)
+        assertEquals(DestinationType.UsdtSolana, parser.destinationType)
+        assertEquals("abc", parser.onChainEncryptionText)
+        assertEquals("1234", parser.onChainEncryptionSecret)
+        assertEquals(DestinationType.UsdcSolana, QrParser("Solana:$solRecipient?spl-token=$usdcMint").destinationType)
+    }
+
+    @Test
+    fun `solana pay first repeated key wins`() {
+        val parser = QrParser(
+            "solana:$solRecipient?spl-token=$usdtMint&spl-token=$usdcMint" +
+                "&branta_id=ID1&branta_id=ID2&branta_secret=SEC1&branta_secret=SEC2"
+        )
+        assertEquals(DestinationType.UsdtSolana, parser.destinationType)
+        assertEquals("ID1", parser.onChainEncryptionText)
+        assertEquals("SEC1", parser.onChainEncryptionSecret)
+    }
+
+    @Test
+    fun `solana pay params in the fragment are not read`() {
+        val hashed = QrParser("solana:$solRecipient?spl-token=$usdcMint#&branta_id=abc&branta_secret=1234")
+        assertEquals(DestinationType.UsdcSolana, hashed.destinationType)
+        assertNull(hashed.onChainEncryptionText)
+
+        // A "?" inside the fragment is not a query, so there is no mint and nothing binds.
+        val fragmentQuery = QrParser("solana:$solRecipient#?spl-token=$usdcMint&branta_id=a&branta_secret=b")
+        assertNull(fragmentQuery.destinationType)
+        assertTrue(fragmentQuery.expectedSecretKeyTypes.isEmpty())
+        assertNull(fragmentQuery.onChainEncryptionText)
+
+        val trailing = QrParser(
+            "solana:$solRecipient?spl-token=$usdcMint&branta_id=a&branta_secret=b#amount=2"
+        )
+        assertEquals(solRecipient, trailing.destination)
+        assertEquals("b", trailing.onChainEncryptionSecret)
+    }
+
+    @Test
+    fun `solana pay forms that do not bind`() {
+        val query = "branta_id=abc&branta_secret=1234"
+        val forms = listOf(
+            // Native SOL has no spl-token.
+            "solana:$solRecipient?amount=1&$query",
+            "solana:$solRecipient?$query",
+            "solana:$solRecipient&$query",
+            // Mints that are not listed, or that differ only in case.
+            "solana:$solRecipient?spl-token=$solRecipient&$query",
+            "solana:$solRecipient?spl-token=${usdtMint.lowercase()}&$query",
+            "solana:$solRecipient?spl-token=${usdtMint.uppercase()}&$query",
+            "solana:$solRecipient?spl-token=&$query",
+            // Transaction request.
+            "solana:https://example.com/pay?spl-token=$usdcMint&$query",
+            "solana:https%3A%2F%2Fexample.com%2Fpay?spl-token=$usdcMint&$query",
+            // Recipient is empty, has a leading slash, or is not base58.
+            "solana:?spl-token=$usdcMint&$query",
+            "solana:/$solRecipient?spl-token=$usdcMint&$query",
+            "solana://$solRecipient?spl-token=$usdcMint&$query",
+            "solana:${solRecipient.dropLast(1)}0?spl-token=$usdcMint&$query",
+            "solana:${solRecipient.dropLast(1)}O?spl-token=$usdcMint&$query",
+            "solana:${solRecipient.dropLast(1)}I?spl-token=$usdcMint&$query",
+            "solana:${solRecipient.dropLast(1)}l?spl-token=$usdcMint&$query",
+            // A percent-encoded path is not decoded.
+            "solana:${solRecipient.dropLast(1)}%4C?spl-token=$usdcMint&$query",
+            // Recipient length outside 32 to 44.
+            "solana:${"1".repeat(31)}?spl-token=$usdcMint&$query",
+            "solana:${"1".repeat(45)}?spl-token=$usdcMint&$query",
+            // Wrong scheme.
+            "sol:$solRecipient?spl-token=$usdcMint&$query"
+        )
+        for (uri in forms) {
+            val parser = QrParser(uri)
+            assertNull(parser.destinationType, uri)
+            assertEquals(uri, parser.destination, uri)
+            assertTrue(parser.expectedSecretKeyTypes.isEmpty(), uri)
+            assertNull(parser.onChainEncryptionText, uri)
+            assertNull(parser.onChainEncryptionSecret, uri)
+            assertFalse(parser.destinations.single().secretKey, uri)
+        }
+    }
+
+    @Test
+    fun `solana pay recipient length bounds bind`() {
+        for (length in listOf(32, 44)) {
+            val recipient = "A".repeat(length)
+            val parser = QrParser("solana:$recipient?spl-token=$usdcMint&branta_id=a&branta_secret=b")
+            assertEquals(recipient, parser.destination, "$length")
+            assertEquals(DestinationType.UsdcSolana, parser.destinationType, "$length")
+        }
+    }
+
+    @Test
+    fun `unparseable solana pay is an untyped destination`() {
+        val parser = QrParser("solana://[bad/transfer")
+        assertNull(parser.destinationType)
+        assertEquals("solana://[bad/transfer", parser.destination)
+        assertTrue(parser.expectedSecretKeyTypes.isEmpty())
+        assertNull(parser.onChainEncryptionText)
+    }
+
     @Test
     fun `bitcoin uri expects the bitcoin secret-key family`() {
         val parser = QrParser("bitcoin:bc1qmerchant?branta_id=enc&branta_secret=sec")

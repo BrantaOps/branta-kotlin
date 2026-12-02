@@ -28,6 +28,13 @@ enum class DestinationType(val wire: String) {
         val type: DestinationType
     )
 
+    /** A Solana Pay `solana:<recipient>?spl-token=<mint>` rail. */
+    internal data class SolanaTokenRail(
+        /** Base58, so lookup is case-sensitive. */
+        val mint: String,
+        val type: DestinationType
+    )
+
     companion object {
         /** Chain id plus token contract select one destination type. */
         internal val EvmTokenRails: List<EvmTokenRail> = listOf(
@@ -48,13 +55,26 @@ enum class DestinationType(val wire: String) {
             return EvmTokenRails.firstOrNull { it.chainId == chainId && it.contract == needle }?.type
         }
 
+        /** The `spl-token` mint selects one destination type. */
+        internal val SolanaTokenRails: List<SolanaTokenRail> = listOf(
+            SolanaTokenRail("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", UsdcSolana),
+            SolanaTokenRail("Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", UsdtSolana)
+        )
+
+        internal fun solanaTokenType(mint: String): DestinationType? =
+            SolanaTokenRails.firstOrNull { it.mint == mint }?.type
+
+        /** Solana addresses are case-sensitive base58. */
+        internal fun isSolanaType(type: DestinationType): Boolean =
+            SolanaTokenRails.any { it.type == type }
+
         /**
          * Address rails `addPayment` encrypts with one UUID secret.
-         * Tron, TON, and Solana are included because `addPayment` still encrypts them.
-         * They have no verify URI.
+         * Tron and TON are included so POST still works. They have no verify URI.
          */
         private val UuidSecretTypes: Set<DestinationType> =
-            setOf(BitcoinAddress, UsdtTron, UsdtTon, UsdtSolana, UsdcSolana) + EvmTokenRails.map { it.type }
+            setOf(BitcoinAddress, UsdtTron, UsdtTon) + EvmTokenRails.map { it.type } +
+                SolanaTokenRails.map { it.type }
 
         fun fromWire(value: String?): DestinationType? = entries.firstOrNull { it.wire == value }
 

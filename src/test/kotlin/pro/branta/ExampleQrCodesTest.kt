@@ -50,6 +50,12 @@ class ExampleQrCodesTest {
     @Test fun `staging usdt bsc swapped returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_USDT_BSC_TAMPERED, VerifyStatus.Tampered)
     @Test fun `staging usdt base swapped returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_USDT_BASE_TAMPERED, VerifyStatus.Tampered)
     @Test fun `staging usdt arbitrum swapped returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_USDT_ARBITRUM_TAMPERED, VerifyStatus.Tampered)
+    // The Solana examples expire 2027-12-01. Regenerate them then.
+    @Test fun `staging usdc solana returns a match`() = expect(BrantaEnvironment.Staging, STAGING_USDC_SOLANA, VerifyStatus.Match)
+    @Test fun `staging usdt solana returns a match`() = expect(BrantaEnvironment.Staging, STAGING_USDT_SOLANA, VerifyStatus.Match)
+    @Test fun `staging usdc solana swapped returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_USDC_SOLANA_TAMPERED, VerifyStatus.Tampered)
+    @Test fun `staging usdt solana swapped returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_USDT_SOLANA_TAMPERED, VerifyStatus.Tampered)
+    @Test fun `staging bare solana address returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_SOLANA, VerifyStatus.Unknown)
     @Test fun `staging bare 0x returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_OX, VerifyStatus.Unknown)
     @Test fun `staging not found returns unknown`() = expect(BrantaEnvironment.Staging, NOT_FOUND, VerifyStatus.Unknown)
     @Test fun `staging tampered returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_TAMPERED, VerifyStatus.Tampered)
@@ -93,6 +99,11 @@ class ExampleQrCodesTest {
         private const val STAGING_USDT_BSC_TAMPERED = "ethereum:0x55d398326f99059fF775485246999027B3197955@56/transfer?address=0x2222222222222222222222222222222222222222&uint256=1000000000000000000&branta_id=mkuZIr%2BgINAnuduVhc5cj5N3%2FlmqYKntp28Vl4MyEkmI%2F%2BgXFuJ3qCT4TJq4js2UkYVWQMCSa7%2Bc15%2BPqv13ncsqx9daEA%3D%3D&branta_secret=15a81c25-62dc-4dc9-8c45-4aa7965235a1"
         private const val STAGING_USDT_BASE_TAMPERED = "ethereum:0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2@8453/transfer?address=0x2222222222222222222222222222222222222222&uint256=1000000&branta_id=vBvqB0uhBi6objCfmXR%2B4cvofi%2FSwC08%2BCANwZrDPFVKfTg24qBWk6xuBoPifgofkUkK8q3n3a3Djh9nb%2Bh%2B8%2FaC%2Bh%2FjVw%3D%3D&branta_secret=5f204ca2-8c06-47ee-b339-8df769ec4988"
         private const val STAGING_USDT_ARBITRUM_TAMPERED = "ethereum:0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9@42161/transfer?address=0x2222222222222222222222222222222222222222&uint256=1000000&branta_id=mfFg02EOgLqYr8LHE%2FFUrNtHKsHbKG2qIx8flxggEoYZiYELfgMu67F2BdBsPi9HLQ6PtJPm%2FATA4GxOps2Fgby9jpe1Hg%3D%3D&branta_secret=53d713ad-f65e-4af1-b83c-b9f46500c0d5"
+        private const val STAGING_USDC_SOLANA = "solana:H7yyW3Sf7DMRwpovc3DaAsJrkrZ7qxthwdxi45V1EgvA?spl-token=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&amount=1&branta_id=1hcPwW0XevzHtnYOhdFw0AHlAOAVq54M5XrasR5t1uMngeqvm9cX6LJ%2FOZMOAuj3mVQbJjByWAYk%2BpRj%2FGbL2oPUq1hBOaRx&branta_secret=18fc5035-d9ba-40b8-a488-91e57e30d6c8"
+        private const val STAGING_USDT_SOLANA = "solana:DcMXDhhFJnoutz8oisA9XKUZRAarDVDqtpGjAcjxcQYL?spl-token=Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB&amount=1&branta_id=vk1kLGXiz5%2F%2BzcEW8m%2FFgYIwk3J8Sb33iip%2Bra2gAjMIubRpxO039LmRYVhxiTRsXOHFoWcNTNNEeKvAd4CHOPmF0Dxb9VOk&branta_secret=0dbbefdb-241a-465f-9292-9f6ff5373ca0"
+        private const val STAGING_USDC_SOLANA_TAMPERED = "solana:DcMXDhhFJnoutz8oisA9XKUZRAarDVDqtpGjAcjxcQYL?spl-token=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&amount=1&branta_id=1hcPwW0XevzHtnYOhdFw0AHlAOAVq54M5XrasR5t1uMngeqvm9cX6LJ%2FOZMOAuj3mVQbJjByWAYk%2BpRj%2FGbL2oPUq1hBOaRx&branta_secret=18fc5035-d9ba-40b8-a488-91e57e30d6c8"
+        private const val STAGING_USDT_SOLANA_TAMPERED = "solana:H7yyW3Sf7DMRwpovc3DaAsJrkrZ7qxthwdxi45V1EgvA?spl-token=Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB&amount=1&branta_id=vk1kLGXiz5%2F%2BzcEW8m%2FFgYIwk3J8Sb33iip%2Bra2gAjMIubRpxO039LmRYVhxiTRsXOHFoWcNTNNEeKvAd4CHOPmF0Dxb9VOk&branta_secret=0dbbefdb-241a-465f-9292-9f6ff5373ca0"
+        private const val STAGING_BARE_SOLANA = "H7yyW3Sf7DMRwpovc3DaAsJrkrZ7qxthwdxi45V1EgvA"
         private const val STAGING_BARE_OX = "0x278297528c32eCa01295B0d2135984d3442ec963"
         private const val STAGING_TAMPERED = "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?branta_id=6SpYCe23r79x0t8rNvmjWqhrg8hen4xz%2FYSXhNJ9HLSYrTRPnm%2BSwAuf6NOKobnwE%2B3MQBNkyTnCtIWpKKX2E9ZUWVedig%3D%3D&branta_secret=05eb145d-b5cb-452a-9256-0bdfd9a15ffa"
     }

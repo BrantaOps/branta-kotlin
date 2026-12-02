@@ -104,9 +104,67 @@ class MultiRailRoundTripTest {
         assertEquals(VerifyStatus.Unknown, noBranta.status)
     }
 
+    /** Solana Pay transfer URI for one Solana rail, as a wallet would show it. */
+    private fun solanaUri(type: DestinationType, recipient: String, encrypted: String, secret: String): String {
+        val mint = DestinationType.SolanaTokenRails.first { it.type == type }.mint
+        return "solana:$recipient?spl-token=$mint&amount=1" +
+            "&branta_id=${urlQueryEscape(encrypted)}&branta_secret=${urlQueryEscape(secret)}"
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("solanaCases")
+    fun `solana rail round trips through solana pay`(type: DestinationType, recipient: String, swapped: String) = runBlocking {
+        val mint = DestinationType.SolanaTokenRails.first { it.type == type }.mint
+        val svc = service()
+        val added = svc.addPayment(PaymentBuilder().addDestination(recipient, type).setTtl(180).build())
+        val encrypted = added.payment.destinations.single().value
+        assertEquals(type, added.payment.destinations.single().type)
+        assertNotEquals(recipient, encrypted)
+
+        val match = svc.verify(solanaUri(type, recipient, encrypted, added.secret))
+        assertEquals(VerifyStatus.Match, match.status)
+        assertEquals(listOf(type), match.matchedDestinations.map { it.type })
+        assertEquals(recipient, match.matchedDestinations.single().value)
+
+        val tampered = svc.verify(solanaUri(type, swapped, encrypted, added.secret))
+        assertEquals(VerifyStatus.Tampered, tampered.status)
+
+        assertEquals(VerifyStatus.Unknown, svc.verify(recipient).status)
+        val noBranta = svc.verify("solana:$recipient?spl-token=$mint&amount=1")
+        assertEquals(VerifyStatus.Unknown, noBranta.status)
+    }
+
+    @Test
+    fun `a dual solana payment binds only the scanned token`() = runBlocking {
+        val usdc = USDC_SOLANA_RECIPIENT
+        val usdt = USDT_SOLANA_RECIPIENT
+        val svc = service()
+        val added = svc.addPayment(
+            PaymentBuilder()
+                .addDestination(usdc, DestinationType.UsdcSolana)
+                .addDestination(usdt, DestinationType.UsdtSolana)
+                .setTtl(180)
+                .build()
+        )
+        val encryptedUsdc = added.payment.destinations.first { it.type == DestinationType.UsdcSolana }.value
+
+        val matchUsdc = svc.verify(solanaUri(DestinationType.UsdcSolana, usdc, encryptedUsdc, added.secret))
+        assertEquals(VerifyStatus.Match, matchUsdc.status)
+        assertEquals(listOf(DestinationType.UsdcSolana), matchUsdc.matchedDestinations.map { it.type })
+        assertTrue(matchUsdc.payments.single().destinations.first { it.type == DestinationType.UsdtSolana }.isEncrypted)
+
+        // A USDT scan carrying the USDC ciphertext decrypts nothing, because the mint names the other rail.
+        val cross = svc.verify(solanaUri(DestinationType.UsdtSolana, usdt, encryptedUsdc, added.secret))
+        assertEquals(listOf(DestinationType.UsdtSolana), cross.matchedDestinations.map { it.type })
+        assertTrue(cross.payments.single().destinations.first { it.type == DestinationType.UsdcSolana }.isEncrypted)
+
+        val swapped = svc.verify(solanaUri(DestinationType.UsdcSolana, usdt, encryptedUsdc, added.secret))
+        assertEquals(VerifyStatus.Tampered, swapped.status)
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("postOnlyRails")
-    fun `tron ton and solana still encrypt on addPayment`(type: DestinationType, address: String) = runBlocking {
+    fun `tron and ton still encrypt on addPayment`(type: DestinationType, address: String) = runBlocking {
         val svc = service()
         val added = svc.addPayment(PaymentBuilder().addDestination(address, type).setTtl(180).build())
         assertEquals(type, added.payment.destinations.single().type)
@@ -163,6 +221,8 @@ class MultiRailRoundTripTest {
 
         private const val BITCOIN = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"
         private const val BITCOIN_SWAPPED = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+        private const val USDC_SOLANA_RECIPIENT = "H7yyW3Sf7DMRwpovc3DaAsJrkrZ7qxthwdxi45V1EgvA"
+        private const val USDT_SOLANA_RECIPIENT = "DcMXDhhFJnoutz8oisA9XKUZRAarDVDqtpGjAcjxcQYL"
         private val SWAPPED_EVM = "0x" + "9".repeat(40)
 
         @JvmStatic
@@ -171,9 +231,13 @@ class MultiRailRoundTripTest {
         @JvmStatic
         fun postOnlyRails(): Stream<Arguments> = Stream.of(
             Arguments.of(DestinationType.UsdtTron, "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"),
-            Arguments.of(DestinationType.UsdtTon, "EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by"),
-            Arguments.of(DestinationType.UsdtSolana, "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"),
-            Arguments.of(DestinationType.UsdcSolana, "7EqQdEULxWcraVx3mXKFjc84LhCkMGZCkRuDofycyinf")
+            Arguments.of(DestinationType.UsdtTon, "EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by")
+        )
+
+        @JvmStatic
+        fun solanaCases(): Stream<Arguments> = Stream.of(
+            Arguments.of(DestinationType.UsdcSolana, USDC_SOLANA_RECIPIENT, USDT_SOLANA_RECIPIENT),
+            Arguments.of(DestinationType.UsdtSolana, USDT_SOLANA_RECIPIENT, USDC_SOLANA_RECIPIENT)
         )
     }
 }

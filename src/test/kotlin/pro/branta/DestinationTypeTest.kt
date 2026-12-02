@@ -54,17 +54,50 @@ class DestinationTypeTest {
         assertNull(DestinationType.evmTokenType(42170, "0xaf88d065e77c8cc2239327c5edb3a432268e5831"))
     }
 
+    private val usdcMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    private val usdtMint = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
+
     @Test
-    fun `secret key helper covers bitcoin, evm rails, and post-only types`() {
+    fun `solana token rails have one type per mint`() {
+        val rails = DestinationType.SolanaTokenRails
+        assertEquals(2, rails.size)
+        assertEquals(setOf(DestinationType.UsdcSolana, DestinationType.UsdtSolana), rails.map { it.type }.toSet())
+        assertEquals(2, rails.map { it.mint }.toSet().size)
+    }
+
+    @Test
+    fun `solanaTokenType selects by exact mint`() {
+        assertEquals(DestinationType.UsdcSolana, DestinationType.solanaTokenType(usdcMint))
+        assertEquals(DestinationType.UsdtSolana, DestinationType.solanaTokenType(usdtMint))
+        // Mints are base58, so case matters.
+        assertNull(DestinationType.solanaTokenType(usdcMint.lowercase()))
+        assertNull(DestinationType.solanaTokenType(usdtMint.uppercase()))
+        assertNull(DestinationType.solanaTokenType(""))
+        assertNull(DestinationType.solanaTokenType("DcMXDhhFJnoutz8oisA9XKUZRAarDVDqtpGjAcjxcQYL"))
+    }
+
+    @Test
+    fun `isSolanaType covers only the solana rails`() {
+        assertTrue(DestinationType.isSolanaType(DestinationType.UsdcSolana))
+        assertTrue(DestinationType.isSolanaType(DestinationType.UsdtSolana))
+        listOf(
+            DestinationType.BitcoinAddress, DestinationType.UsdtTron, DestinationType.UsdtTon,
+            DestinationType.UsdtPolygon, DestinationType.UsdcEthereum
+        ).forEach { assertFalse(DestinationType.isSolanaType(it), it.wire) }
+    }
+
+    @Test
+    fun `secret key helper covers bitcoin, evm and solana rails, and post-only types`() {
         assertTrue(DestinationType.isSecretKeyAddress(DestinationType.BitcoinAddress))
         DestinationType.EvmTokenRails.forEach {
             assertTrue(DestinationType.isSecretKeyAddress(it.type), it.type.wire)
         }
-        // Tron, TON, and Solana still encrypt on addPayment. They have no verify URI.
-        listOf(
-            DestinationType.UsdtTron, DestinationType.UsdtTon,
-            DestinationType.UsdtSolana, DestinationType.UsdcSolana
-        ).forEach { assertTrue(DestinationType.isSecretKeyAddress(it), it.wire) }
+        DestinationType.SolanaTokenRails.forEach {
+            assertTrue(DestinationType.isSecretKeyAddress(it.type), it.type.wire)
+        }
+        // Tron and TON still encrypt on addPayment. They have no verify URI.
+        listOf(DestinationType.UsdtTron, DestinationType.UsdtTon)
+            .forEach { assertTrue(DestinationType.isSecretKeyAddress(it), it.wire) }
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.ArkAddress))
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.SilentPayment))
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.Bolt11))

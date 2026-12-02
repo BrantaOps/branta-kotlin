@@ -5,7 +5,7 @@ import java.net.URI
 
 internal data class QrDestination(
     val value: String,
-    /** Rail this value belongs to. Set for bitcoin and ERC-681 transfers. */
+    /** Rail this value belongs to. Set for bitcoin, ERC-681, and Solana Pay transfers. */
     val type: DestinationType? = null,
     /** Visible address that participates in the secret-key swap check. */
     val secretKey: Boolean = false
@@ -104,6 +104,34 @@ private fun parseErc681(text: String): Erc681Transfer? {
     return Erc681Transfer(type, address)
 }
 
+/** Text of a `solana:` URI between the scheme and the first `?` or `#`, taken raw. */
+private fun solanaPath(text: String): String {
+    var path = text.substring(text.indexOf(':') + 1)
+    val cut = path.indexOfFirst { it == '?' || it == '#' }
+    if (cut != -1) path = path.substring(0, cut)
+    return path
+}
+
+private const val BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+/** Base58 (no `0`, `O`, `I`, `l`), 32 to 44 characters. */
+private fun isSolanaAddress(value: String): Boolean =
+    value.length in 32..44 && value.all { it in BASE58_ALPHABET }
+
+private data class SolanaPayTransfer(val type: DestinationType, val address: String)
+
+/**
+ * Solana Pay transfer. `spl-token` selects one destination type, and a missing or unlisted mint is not bound.
+ * The recipient is the base58 path, case-sensitive and raw. A URL there is a transaction request, which is not bound.
+ */
+private fun parseSolanaPay(text: String): SolanaPayTransfer? {
+    val path = solanaPath(text)
+    if (!isSolanaAddress(path)) return null
+    val mint = parseQueryString(queryFromText(text))["spl-token"] ?: return null
+    val type = DestinationType.solanaTokenType(mint) ?: return null
+    return SolanaPayTransfer(type, path)
+}
+
 private fun destinationFromText(text: String): String? =
     Regex("(?<=:)[^?]*").find(text)?.value
 
@@ -114,6 +142,7 @@ internal class QrParser(qrText: String) {
     /**
      * Destination types this scan may decrypt.
      * ERC-681 sets one type from the chain id and token contract.
+     * Solana Pay sets one type from the `spl-token` mint.
      * Bitcoin sets `BitcoinAddress`.
      */
     var expectedSecretKeyTypes: List<DestinationType> = emptyList()
@@ -130,6 +159,17 @@ internal class QrParser(qrText: String) {
             destinations.add(QrDestination(text, detectDestinationType(text)))
         } else if (scheme == "ethereum") {
             val transfer = parseErc681(text)
+            if (transfer == null) {
+                destinations.add(QrDestination(text, null))
+            } else {
+                destinations.add(QrDestination(transfer.address, transfer.type, secretKey = true))
+                expectedSecretKeyTypes = listOf(transfer.type)
+                val queryParams = parseQueryString(queryFromText(text))
+                onChainEncryptionText = queryParams["branta_id"]
+                onChainEncryptionSecret = queryParams["branta_secret"]
+            }
+        } else if (scheme == "solana") {
+            val transfer = parseSolanaPay(text)
             if (transfer == null) {
                 destinations.add(QrDestination(text, null))
             } else {
