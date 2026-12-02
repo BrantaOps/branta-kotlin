@@ -41,7 +41,10 @@ private fun copyPayment(payment: Payment): Payment {
 
 private val bech32Regex = Regex("^(bc|tb|bcrt)1", RegexOption.IGNORE_CASE)
 
-private fun addressesMatch(a: String, b: String): Boolean {
+private fun addressesMatch(a: String, b: String, caseSensitive: Boolean = false): Boolean {
+    // Solana addresses are base58, so compare them exactly. Skip the bech32 and 0x folds:
+    // a base58 address can begin with "bc1".
+    if (caseSensitive) return a == b
     fun isBech32(value: String) = bech32Regex.containsMatchIn(value)
     if (isBech32(a) && isBech32(b)) return a.equals(b, ignoreCase = true)
     if (a.startsWith("0x", ignoreCase = true) && b.startsWith("0x", ignoreCase = true)) {
@@ -226,7 +229,9 @@ class BrantaService internal constructor(
             }
             decryptedExpectedRail = true
             // Match-if-any among destinations of the scanned type: one with a different address stays encrypted.
-            if (expectedOnChainAddress != null && !addressesMatch(decrypted, expectedOnChainAddress)) {
+            if (expectedOnChainAddress != null &&
+                !addressesMatch(decrypted, expectedOnChainAddress, caseSensitive = DestinationType.isSolanaType(type))
+            ) {
                 continue
             }
             if (expectedOnChainAddress != null) onChainBound = true

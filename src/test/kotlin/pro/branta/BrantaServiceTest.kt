@@ -699,6 +699,223 @@ class BrantaServiceTest {
         assertEquals(1, result.matchedDestinations.size)
     }
 
+    // ---- Solana Pay
+
+    private fun solanaMint(type: DestinationType): String =
+        DestinationType.SolanaTokenRails.first { it.type == type }.mint
+
+    /** Solana Pay transfer URI for one Solana rail, as a wallet would show it. */
+    private fun solanaUri(
+        type: DestinationType,
+        recipient: String,
+        encrypted: String,
+        secretParam: String = secret,
+        amount: String = "1"
+    ): String =
+        "solana:$recipient?spl-token=${solanaMint(type)}&amount=$amount" +
+            "&branta_id=${encodeUriComponent(encrypted)}&branta_secret=${encodeUriComponent(secretParam)}"
+
+    @Test
+    fun `every solana rail matches and returns the scanned type`() = runTest {
+        val recipients = mapOf(
+            DestinationType.UsdcSolana to usdcSolanaRecipient,
+            DestinationType.UsdtSolana to usdtSolanaRecipient
+        )
+        for (rail in DestinationType.SolanaTokenRails) {
+            val type = rail.type
+            val recipient = recipients.getValue(type)
+            val cipher = cipherOf(recipient)
+
+            val client = clientWith(type to cipher)
+            val result = service(client).verify(solanaUri(type, recipient, cipher))
+            assertEquals(VerifyStatus.Match, result.status, type.wire)
+            assertEquals(listOf(cipher), client.lookups, type.wire)
+            assertEquals(listOf(type), result.matchedDestinations.map { it.type }, type.wire)
+            assertEquals(listOf(recipient), result.matchedDestinations.map { it.value }, type.wire)
+
+            val swapped = recipients.getValue(DestinationType.SolanaTokenRails.first { it.type != type }.type)
+            val tampered = service(clientWith(type to cipher)).verify(solanaUri(type, swapped, cipher))
+            assertEquals(VerifyStatus.Tampered, tampered.status, type.wire)
+            assertTrue(tampered.matchedDestinations.isEmpty(), type.wire)
+        }
+    }
+
+    @Test
+    fun `solana amount is not part of the match`() = runTest {
+        val cipher = cipherOf(usdcSolanaRecipient)
+        for (amount in listOf("1", "0.000001", "999999999999")) {
+            val result = service(clientWith(DestinationType.UsdcSolana to cipher)).verify(
+                solanaUri(DestinationType.UsdcSolana, usdcSolanaRecipient, cipher, amount = amount)
+            )
+            assertEquals(VerifyStatus.Match, result.status, amount)
+        }
+    }
+
+    @Test
+    fun `solana recipient is case-sensitive`() = runTest {
+        val cipher = cipherOf(usdcSolanaRecipient)
+        // Fold one letter, so the result is still valid base58 and still binds.
+        val lowerFirst = "h" + usdcSolanaRecipient.drop(1)
+        val upperThird = usdcSolanaRecipient.take(2) + "Y" + usdcSolanaRecipient.drop(3)
+        for (changed in listOf(lowerFirst, upperThird)) {
+            assertTrue(changed != usdcSolanaRecipient)
+            assertEquals(changed, QrParser(solanaUri(DestinationType.UsdcSolana, changed, "e")).destination)
+            val result = service(clientWith(DestinationType.UsdcSolana to cipher))
+                .verify(solanaUri(DestinationType.UsdcSolana, changed, cipher))
+            assertEquals(VerifyStatus.Tampered, result.status, changed)
+            assertTrue(result.matchedDestinations.isEmpty(), changed)
+        }
+    }
+
+    @Test
+    fun `a solana recipient that starts with bc1 is compared exactly`() = runTest {
+        val recipient = bc1LookingSolanaRecipient
+        assertEquals(recipient, QrParser(solanaUri(DestinationType.UsdtSolana, recipient, "e")).destination)
+        val cipher = cipherOf(recipient)
+
+        val exact = service(clientWith(DestinationType.UsdtSolana to cipher))
+            .verify(solanaUri(DestinationType.UsdtSolana, recipient, cipher))
+        assertEquals(VerifyStatus.Match, exact.status)
+        assertEquals(listOf(recipient), exact.matchedDestinations.map { it.value })
+
+        val folded = recipient.replace("Q", "q")
+        assertTrue(folded != recipient)
+        val tampered = service(clientWith(DestinationType.UsdtSolana to cipher))
+            .verify(solanaUri(DestinationType.UsdtSolana, folded, cipher))
+        assertEquals(VerifyStatus.Tampered, tampered.status)
+        assertTrue(tampered.matchedDestinations.isEmpty())
+    }
+
+    @Test
+    fun `solana scheme and keys are case-insensitive`() = runTest {
+        val cipher = cipherOf(usdtSolanaRecipient)
+        val client = clientWith(DestinationType.UsdtSolana to cipher)
+        val result = service(client).verify(
+            "SOLANA:$usdtSolanaRecipient?SPL-TOKEN=${solanaMint(DestinationType.UsdtSolana)}" +
+                "&Branta_Id=${encodeUriComponent(cipher)}&BRANTA_SECRET=$secret"
+        )
+        assertEquals(VerifyStatus.Match, result.status)
+        assertEquals(listOf(cipher), client.lookups)
+    }
+
+    @Test
+    fun `a usdc solana scan against a usdt-only payment is unknown`() = runTest {
+        val cipher = cipherOf(usdtSolanaRecipient)
+        val result = service(clientWith(DestinationType.UsdtSolana to cipher))
+            .verify(solanaUri(DestinationType.UsdcSolana, usdtSolanaRecipient, cipher))
+        assertEquals(VerifyStatus.Unknown, result.status)
+        assertTrue(result.matchedDestinations.isEmpty())
+        assertTrue(result.payments.isEmpty())
+    }
+
+    @Test
+    fun `a solana scan does not match an evm-only payment`() = runTest {
+        val cipher = cipherOf(usdtEthereumAddr)
+        val result = service(clientWith(DestinationType.UsdtEthereum to cipher))
+            .verify(solanaUri(DestinationType.UsdtSolana, usdtSolanaRecipient, cipher))
+        assertEquals(VerifyStatus.Unknown, result.status)
+        assertTrue(result.matchedDestinations.isEmpty())
+    }
+
+    @Test
+    fun `a dual solana payment binds only the scanned rail`() = runTest {
+        val usdtCipher = cipherOf(usdtSolanaRecipient)
+        val usdcCipher = cipherOf(usdcSolanaRecipient)
+        fun dual() = clientWith(
+            DestinationType.UsdtSolana to usdtCipher,
+            DestinationType.UsdcSolana to usdcCipher
+        )
+
+        val usdt = service(dual()).verify(solanaUri(DestinationType.UsdtSolana, usdtSolanaRecipient, usdtCipher))
+        assertEquals(VerifyStatus.Match, usdt.status)
+        assertEquals(listOf(DestinationType.UsdtSolana), usdt.matchedDestinations.map { it.type })
+        assertEquals(listOf(usdtSolanaRecipient), usdt.matchedDestinations.map { it.value })
+        assertFalse(usdt.payments.single().destinations[0].isEncrypted)
+        assertTrue(usdt.payments.single().destinations[1].isEncrypted)
+        assertEquals(usdcCipher, usdt.payments.single().destinations[1].value)
+
+        val usdc = service(dual()).verify(solanaUri(DestinationType.UsdcSolana, usdcSolanaRecipient, usdtCipher))
+        assertEquals(VerifyStatus.Match, usdc.status)
+        assertEquals(listOf(DestinationType.UsdcSolana), usdc.matchedDestinations.map { it.type })
+        assertEquals(listOf(usdcSolanaRecipient), usdc.matchedDestinations.map { it.value })
+        assertTrue(usdc.payments.single().destinations[0].isEncrypted)
+        assertFalse(usdc.payments.single().destinations[1].isEncrypted)
+
+        val swapped = service(dual()).verify(solanaUri(DestinationType.UsdtSolana, usdcSolanaRecipient, usdtCipher))
+        assertEquals(VerifyStatus.Tampered, swapped.status)
+    }
+
+    @Test
+    fun `a solana scan leaves a sibling bitcoin rail encrypted`() = runTest {
+        val btcCipher = cipherOf(address)
+        val usdtCipher = cipherOf(usdtSolanaRecipient)
+        val result = service(
+            clientWith(DestinationType.BitcoinAddress to btcCipher, DestinationType.UsdtSolana to usdtCipher)
+        ).verify(solanaUri(DestinationType.UsdtSolana, usdtSolanaRecipient, usdtCipher))
+        assertEquals(VerifyStatus.Match, result.status)
+        assertTrue(result.payments.single().destinations[0].isEncrypted)
+        assertEquals(listOf(DestinationType.UsdtSolana), result.matchedDestinations.map { it.type })
+    }
+
+    @Test
+    fun `solana forms that do not bind are unknown without a lookup`() = runTest {
+        val client = FakeClient()
+        val mint = solanaMint(DestinationType.UsdtSolana)
+        val query = "branta_id=enc&branta_secret=$secret"
+        val forms = listOf(
+            // Native SOL.
+            "solana:$usdtSolanaRecipient?amount=1&$query",
+            // Mint not listed, or listed with the wrong case.
+            "solana:$usdtSolanaRecipient?spl-token=$usdtSolanaRecipient&$query",
+            "solana:$usdtSolanaRecipient?spl-token=${mint.lowercase()}&$query",
+            "solana:$usdtSolanaRecipient?spl-token=${mint.uppercase()}&$query",
+            // Transaction request.
+            "solana:https://example.com/pay?spl-token=$mint&$query",
+            // Recipient forms that do not bind.
+            "solana:/$usdtSolanaRecipient?spl-token=$mint&$query",
+            "solana://$usdtSolanaRecipient?spl-token=$mint&$query",
+            "solana:?spl-token=$mint&$query",
+            "solana:${usdtSolanaRecipient.dropLast(1)}0?spl-token=$mint&$query",
+            "solana:${"1".repeat(31)}?spl-token=$mint&$query",
+            "solana:${"1".repeat(45)}?spl-token=$mint&$query",
+            // Wrong scheme.
+            "sol:$usdtSolanaRecipient?spl-token=$mint&$query"
+        )
+        for (form in forms) {
+            assertEquals(VerifyStatus.Unknown, service(client).verify(form).status, form)
+        }
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `solana without branta params is unknown without a lookup`() = runTest {
+        val client = FakeClient()
+        for (rail in DestinationType.SolanaTokenRails) {
+            val none = service(client).verify("solana:$usdtSolanaRecipient?spl-token=${rail.mint}&amount=1")
+            assertEquals(VerifyStatus.Unknown, none.status, rail.type.wire)
+            val partial = service(client).verify("solana:$usdtSolanaRecipient?spl-token=${rail.mint}&branta_id=enc")
+            assertEquals(VerifyStatus.Unknown, partial.status, rail.type.wire)
+        }
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `unparseable solana input is unknown and does not throw`() = runTest {
+        val client = FakeClient()
+        assertEquals(VerifyStatus.Unknown, service(client).verify("solana://[bad/transfer").status)
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `bare solana addresses are unknown without a lookup`() = runTest {
+        val client = FakeClient()
+        val mint = solanaMint(DestinationType.UsdcSolana)
+        listOf(usdcSolanaRecipient, usdtSolanaRecipient, mint, bc1LookingSolanaRecipient).forEach {
+            assertEquals(VerifyStatus.Unknown, service(client).verify(it).status, it)
+        }
+        assertTrue(client.lookups.isEmpty())
+    }
+
     // ---- Forms that do not verify
 
     @Test
@@ -814,6 +1031,9 @@ class BrantaServiceTest {
         private const val usdtTonAddr = "EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by"
         private const val usdtSolanaAddr = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
         private const val usdcSolanaAddr = "7EqQdEULxWcraVx3mXKFjc84LhCkMGZCkRuDofycyinf"
+        private const val usdcSolanaRecipient = "H7yyW3Sf7DMRwpovc3DaAsJrkrZ7qxthwdxi45V1EgvA"
+        private const val usdtSolanaRecipient = "DcMXDhhFJnoutz8oisA9XKUZRAarDVDqtpGjAcjxcQYL"
+        private const val bc1LookingSolanaRecipient = "bc1Q7xqzJ8nVdh2YtqkRw3PfLmTs6BaUe9GcXz"
         private const val siblingUsdtAddr = "0x2222222222222222222222222222222222222222"
         private const val swappedPolygonAddr = "0x1111111111111111111111111111111111111111"
         private const val swappedEvmAddr = "0x3333333333333333333333333333333333333333"

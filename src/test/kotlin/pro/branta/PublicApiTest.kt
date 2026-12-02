@@ -115,7 +115,9 @@ class PublicApiTest {
         val companion = DestinationType.Companion::class
         val rails = companion.declaredMemberProperties.first { it.name == "EvmTokenRails" }
         assertEquals(KVisibility.INTERNAL, rails.visibility)
-        for (name in listOf("isSecretKeyAddress", "evmTokenType")) {
+        val solanaRails = companion.declaredMemberProperties.first { it.name == "SolanaTokenRails" }
+        assertEquals(KVisibility.INTERNAL, solanaRails.visibility)
+        for (name in listOf("isSecretKeyAddress", "evmTokenType", "solanaTokenType", "isSolanaType")) {
             val fn = companion.declaredFunctions.first { it.name == name }
             assertEquals(KVisibility.INTERNAL, fn.visibility, name)
         }
