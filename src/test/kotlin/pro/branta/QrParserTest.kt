@@ -236,7 +236,7 @@ class QrParserTest {
 
     @Test
     fun `removed chain schemes do not bind`() {
-        for (scheme in listOf("pol", "eth", "bsc", "tron", "ton", "sol")) {
+        for (scheme in listOf("pol", "eth", "bsc", "ton", "sol")) {
             val text = "$scheme:0x278297528c32eCa01295B0d2135984d3442ec963?value=50&branta_id=abc&branta_secret=1234"
             val parser = QrParser(text)
             assertEquals(text, parser.destination, scheme)
@@ -387,6 +387,142 @@ class QrParserTest {
         val parser = QrParser("solana://[bad/transfer")
         assertNull(parser.destinationType)
         assertEquals("solana://[bad/transfer", parser.destination)
+        assertTrue(parser.expectedSecretKeyTypes.isEmpty())
+        assertNull(parser.onChainEncryptionText)
+    }
+
+    private val tronContract = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+    private val tronRecipient = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
+
+    @Test
+    fun `tron transfer binds the recipient and one type`() {
+        val parser = QrParser(
+            "tron:$tronRecipient?token=$tronContract&amount=1.5&branta_id=abc%2Bdef%3D&branta_secret=1234"
+        )
+        assertEquals(tronRecipient, parser.destination)
+        assertEquals(DestinationType.UsdtTron, parser.destinationType)
+        assertEquals(1, parser.destinations.size)
+        assertTrue(parser.destinations.single().secretKey)
+        assertEquals(listOf(DestinationType.UsdtTron), parser.expectedSecretKeyTypes)
+        assertEquals("abc+def=", parser.onChainEncryptionText)
+        assertEquals("1234", parser.onChainEncryptionSecret)
+        assertFalse(parser.hasUnverifiableInstruction)
+    }
+
+    @Test
+    fun `every tron rail binds the recipient and one type`() {
+        for (rail in DestinationType.TronTokenRails) {
+            val parser = QrParser("tron:$tronRecipient?token=${rail.contract}&branta_id=a&branta_secret=b")
+            assertEquals(tronRecipient, parser.destination, rail.type.wire)
+            assertEquals(rail.type, parser.destinationType, rail.type.wire)
+            assertEquals(listOf(rail.type), parser.expectedSecretKeyTypes, rail.type.wire)
+        }
+    }
+
+    @Test
+    fun `tron keeps the recipient case, and the amount is not bound`() {
+        for (amount in listOf("1", "0.000001", "999999999999", "abc", "")) {
+            val parser = QrParser("tron:$tronRecipient?token=$tronContract&amount=$amount&branta_id=a&branta_secret=b")
+            assertEquals(tronRecipient, parser.destination, amount)
+            assertEquals(DestinationType.UsdtTron, parser.destinationType, amount)
+            assertEquals(1, parser.destinations.size, amount)
+        }
+    }
+
+    @Test
+    fun `tron scheme and query keys are case-insensitive`() {
+        val parser = QrParser("TRON:$tronRecipient?TOKEN=$tronContract&Branta_Id=abc&BRANTA_SECRET=1234")
+        assertEquals(tronRecipient, parser.destination)
+        assertEquals(DestinationType.UsdtTron, parser.destinationType)
+        assertEquals("abc", parser.onChainEncryptionText)
+        assertEquals("1234", parser.onChainEncryptionSecret)
+        assertEquals(DestinationType.UsdtTron, QrParser("Tron:$tronRecipient?token=$tronContract").destinationType)
+    }
+
+    @Test
+    fun `tron first repeated key wins`() {
+        val parser = QrParser(
+            "tron:$tronRecipient?token=$tronContract&token=${tronContract.lowercase()}" +
+                "&branta_id=ID1&branta_id=ID2&branta_secret=SEC1&branta_secret=SEC2"
+        )
+        assertEquals(DestinationType.UsdtTron, parser.destinationType)
+        assertEquals("ID1", parser.onChainEncryptionText)
+        assertEquals("SEC1", parser.onChainEncryptionSecret)
+
+        // The first token is the unlisted one, so nothing binds.
+        val first = QrParser("tron:$tronRecipient?token=${tronContract.lowercase()}&token=$tronContract&branta_id=a&branta_secret=b")
+        assertNull(first.destinationType)
+    }
+
+    @Test
+    fun `tron params in the fragment are not read`() {
+        val hashed = QrParser("tron:$tronRecipient?token=$tronContract#&branta_id=abc&branta_secret=1234")
+        assertEquals(DestinationType.UsdtTron, hashed.destinationType)
+        assertNull(hashed.onChainEncryptionText)
+
+        // A "?" inside the fragment is not a query, so there is no token and nothing binds.
+        val fragmentQuery = QrParser("tron:$tronRecipient#?token=$tronContract&branta_id=a&branta_secret=b")
+        assertNull(fragmentQuery.destinationType)
+        assertTrue(fragmentQuery.expectedSecretKeyTypes.isEmpty())
+        assertNull(fragmentQuery.onChainEncryptionText)
+
+        val trailing = QrParser("tron:$tronRecipient?token=$tronContract&branta_id=a&branta_secret=b#amount=2")
+        assertEquals(tronRecipient, trailing.destination)
+        assertEquals("b", trailing.onChainEncryptionSecret)
+    }
+
+    @Test
+    fun `tron forms that do not bind`() {
+        val query = "branta_id=abc&branta_secret=1234"
+        val forms = listOf(
+            // Native TRX has no token.
+            "tron:$tronRecipient?amount=1&$query",
+            "tron:$tronRecipient?$query",
+            "tron:$tronRecipient&$query",
+            "tron:$tronRecipient?token=&$query",
+            // Contracts that are not listed, or that differ only in case.
+            "tron:$tronRecipient?token=$tronRecipient&$query",
+            "tron:$tronRecipient?token=${tronContract.lowercase()}&$query",
+            "tron:$tronRecipient?token=${tronContract.uppercase()}&$query",
+            // A URL is not a recipient.
+            "tron:https://example.com/pay?token=$tronContract&$query",
+            "tron:https%3A%2F%2Fexample.com%2Fpay?token=$tronContract&$query",
+            // Recipient is empty, short, long, or has the wrong first character.
+            "tron:?token=$tronContract&$query",
+            "tron:${tronRecipient.dropLast(1)}?token=$tronContract&$query",
+            "tron:${tronRecipient}x?token=$tronContract&$query",
+            "tron:${tronRecipient.drop(1)}?token=$tronContract&$query",
+            "tron:B${tronRecipient.drop(1)}?token=$tronContract&$query",
+            "tron:t${tronRecipient.drop(1)}?token=$tronContract&$query",
+            // Not base58.
+            "tron:${tronRecipient.dropLast(1)}0?token=$tronContract&$query",
+            "tron:${tronRecipient.dropLast(1)}O?token=$tronContract&$query",
+            "tron:${tronRecipient.dropLast(1)}I?token=$tronContract&$query",
+            "tron:${tronRecipient.dropLast(1)}l?token=$tronContract&$query",
+            // Slashes are not stripped, and the path is not percent-decoded.
+            "tron:/$tronRecipient?token=$tronContract&$query",
+            "tron://$tronRecipient?token=$tronContract&$query",
+            "tron:$tronRecipient/?token=$tronContract&$query",
+            "tron:%54${tronRecipient.drop(1)}?token=$tronContract&$query",
+            // Wrong scheme.
+            "trx:$tronRecipient?token=$tronContract&$query"
+        )
+        for (uri in forms) {
+            val parser = QrParser(uri)
+            assertNull(parser.destinationType, uri)
+            assertEquals(uri, parser.destination, uri)
+            assertTrue(parser.expectedSecretKeyTypes.isEmpty(), uri)
+            assertNull(parser.onChainEncryptionText, uri)
+            assertNull(parser.onChainEncryptionSecret, uri)
+            assertFalse(parser.destinations.single().secretKey, uri)
+        }
+    }
+
+    @Test
+    fun `unparseable tron is an untyped destination`() {
+        val parser = QrParser("tron://[bad/transfer")
+        assertNull(parser.destinationType)
+        assertEquals("tron://[bad/transfer", parser.destination)
         assertTrue(parser.expectedSecretKeyTypes.isEmpty())
         assertNull(parser.onChainEncryptionText)
     }

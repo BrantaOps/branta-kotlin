@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `verify` accepts `tron:` transfer URIs for USDT on Tron (`UsdtTron`): `tron:<recipient>?token=<contract>&branta_id=<id>&branta_secret=<secret>`.
+  - The `token` contract selects the type. The recipient is the bound value. Both are case-sensitive. `amount` is not bound.
+  - `unknown`, with no lookup: no `token` (native TRX), an unlisted contract, or a recipient that is not a 34-character Tron address.
 - `verify` accepts Solana Pay transfer URIs for USDT and USDC on Solana (`UsdtSolana`, `UsdcSolana`): `solana:<recipient>?spl-token=<mint>&amount=<decimal>&branta_id=<id>&branta_secret=<secret>`.
   - The `spl-token` mint selects the type. The recipient is the bound value. Both are case-sensitive. `amount` is not bound.
   - `unknown`, with no lookup: no `spl-token` (native SOL), an unlisted mint, or a transaction-request URL.

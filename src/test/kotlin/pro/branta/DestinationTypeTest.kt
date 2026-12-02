@@ -77,6 +77,27 @@ class DestinationTypeTest {
     }
 
     @Test
+    fun `tronTokenType selects by exact contract`() {
+        assertEquals(1, DestinationType.TronTokenRails.size)
+        val contract = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+        assertEquals(DestinationType.UsdtTron, DestinationType.tronTokenType(contract))
+        // Contracts are base58, so case matters.
+        assertNull(DestinationType.tronTokenType(contract.lowercase()))
+        assertNull(DestinationType.tronTokenType(contract.uppercase()))
+        assertNull(DestinationType.tronTokenType(""))
+        assertNull(DestinationType.tronTokenType("T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"))
+    }
+
+    @Test
+    fun `isTronType covers only the tron rail`() {
+        assertTrue(DestinationType.isTronType(DestinationType.UsdtTron))
+        listOf(
+            DestinationType.BitcoinAddress, DestinationType.UsdtSolana, DestinationType.UsdcSolana,
+            DestinationType.UsdtTon, DestinationType.UsdtPolygon, DestinationType.UsdcEthereum
+        ).forEach { assertFalse(DestinationType.isTronType(it), it.wire) }
+    }
+
+    @Test
     fun `isSolanaType covers only the solana rails`() {
         assertTrue(DestinationType.isSolanaType(DestinationType.UsdcSolana))
         assertTrue(DestinationType.isSolanaType(DestinationType.UsdtSolana))
@@ -87,7 +108,7 @@ class DestinationTypeTest {
     }
 
     @Test
-    fun `secret key helper covers bitcoin, evm and solana rails, and post-only types`() {
+    fun `secret key helper covers bitcoin, evm, solana and tron rails, and post-only types`() {
         assertTrue(DestinationType.isSecretKeyAddress(DestinationType.BitcoinAddress))
         DestinationType.EvmTokenRails.forEach {
             assertTrue(DestinationType.isSecretKeyAddress(it.type), it.type.wire)
@@ -95,9 +116,11 @@ class DestinationTypeTest {
         DestinationType.SolanaTokenRails.forEach {
             assertTrue(DestinationType.isSecretKeyAddress(it.type), it.type.wire)
         }
-        // Tron and TON still encrypt on addPayment. They have no verify URI.
-        listOf(DestinationType.UsdtTron, DestinationType.UsdtTon)
-            .forEach { assertTrue(DestinationType.isSecretKeyAddress(it), it.wire) }
+        DestinationType.TronTokenRails.forEach {
+            assertTrue(DestinationType.isSecretKeyAddress(it.type), it.type.wire)
+        }
+        // TON still encrypts on addPayment. It has no verify URI.
+        assertTrue(DestinationType.isSecretKeyAddress(DestinationType.UsdtTon))
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.ArkAddress))
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.SilentPayment))
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.Bolt11))

@@ -916,6 +916,150 @@ class BrantaServiceTest {
         assertTrue(client.lookups.isEmpty())
     }
 
+    // ---- Tron
+
+    /** `tron:` transfer URI for USDT on Tron, as a wallet would show it. */
+    private fun tronUri(
+        recipient: String,
+        encrypted: String,
+        secretParam: String = secret,
+        token: String? = tronContract,
+        extra: String = ""
+    ): String =
+        "tron:$recipient?" + (if (token == null) "" else "token=$token&") + extra +
+            "branta_id=${encodeUriComponent(encrypted)}&branta_secret=${encodeUriComponent(secretParam)}"
+
+    @Test
+    fun `tron uri matches and returns usdt_tron`() = runTest {
+        val cipher = cipherOf(usdtTronAddr)
+        val client = clientWith(DestinationType.UsdtTron to cipher)
+        val result = service(client).verify(tronUri(usdtTronAddr, cipher))
+        assertEquals(VerifyStatus.Match, result.status)
+        assertEquals(listOf(cipher), client.lookups)
+        assertEquals(listOf(DestinationType.UsdtTron), result.matchedDestinations.map { it.type })
+        assertEquals(listOf(usdtTronAddr), result.matchedDestinations.map { it.value })
+        assertFalse(result.payments.single().destinations.single().isEncrypted)
+    }
+
+    @Test
+    fun `tron amount is not part of the match`() = runTest {
+        val cipher = cipherOf(usdtTronAddr)
+        for (amount in listOf("", "amount=1&", "amount=999999&")) {
+            val result = service(clientWith(DestinationType.UsdtTron to cipher))
+                .verify(tronUri(usdtTronAddr, cipher, extra = amount))
+            assertEquals(VerifyStatus.Match, result.status, amount)
+        }
+    }
+
+    @Test
+    fun `tron swapped recipient is tampered`() = runTest {
+        val cipher = cipherOf(usdtTronAddr)
+        val result = service(clientWith(DestinationType.UsdtTron to cipher)).verify(tronUri(swappedTronAddr, cipher))
+        assertEquals(VerifyStatus.Tampered, result.status)
+        assertTrue(result.matchedDestinations.isEmpty())
+    }
+
+    @Test
+    fun `tron recipient differing only by case is tampered`() = runTest {
+        val cipher = cipherOf(usdtTronAddr)
+        val changed = usdtTronAddr.replace('y', 'Y')
+        assertTrue(changed != usdtTronAddr)
+        assertEquals(changed, QrParser(tronUri(changed, "e")).destination)
+        val result = service(clientWith(DestinationType.UsdtTron to cipher)).verify(tronUri(changed, cipher))
+        assertEquals(VerifyStatus.Tampered, result.status)
+        assertTrue(result.matchedDestinations.isEmpty())
+    }
+
+    @Test
+    fun `tron scheme and keys are case-insensitive`() = runTest {
+        val cipher = cipherOf(usdtTronAddr)
+        val client = clientWith(DestinationType.UsdtTron to cipher)
+        val result = service(client).verify(
+            "TRON:$usdtTronAddr?TOKEN=$tronContract&Branta_Id=${encodeUriComponent(cipher)}&BRANTA_SECRET=$secret"
+        )
+        assertEquals(VerifyStatus.Match, result.status)
+        assertEquals(listOf(cipher), client.lookups)
+    }
+
+    @Test
+    fun `a tron scan leaves a sibling bitcoin rail encrypted`() = runTest {
+        val btcCipher = cipherOf(address)
+        val tronCipher = cipherOf(usdtTronAddr)
+        val result = service(
+            clientWith(DestinationType.BitcoinAddress to btcCipher, DestinationType.UsdtTron to tronCipher)
+        ).verify(tronUri(usdtTronAddr, tronCipher))
+        assertEquals(VerifyStatus.Match, result.status)
+        assertTrue(result.payments.single().destinations[0].isEncrypted)
+        assertFalse(result.payments.single().destinations[1].isEncrypted)
+        assertEquals(listOf(DestinationType.UsdtTron), result.matchedDestinations.map { it.type })
+    }
+
+    @Test
+    fun `a tron scan does not match a solana-only payment`() = runTest {
+        val cipher = cipherOf(usdtSolanaRecipient)
+        val result = service(clientWith(DestinationType.UsdtSolana to cipher)).verify(tronUri(usdtTronAddr, cipher))
+        assertEquals(VerifyStatus.Unknown, result.status)
+        assertTrue(result.matchedDestinations.isEmpty())
+    }
+
+    @Test
+    fun `tron forms that do not bind are unknown without a lookup`() = runTest {
+        val client = FakeClient()
+        val query = "branta_id=enc&branta_secret=$secret"
+        val forms = listOf(
+            // Native TRX.
+            tronUri(usdtTronAddr, "enc", token = null),
+            // Contract not listed, or listed with the wrong case.
+            tronUri(usdtTronAddr, "enc", token = usdtTronAddr),
+            tronUri(usdtTronAddr, "enc", token = tronContract.lowercase()),
+            tronUri(usdtTronAddr, "enc", token = tronContract.uppercase()),
+            // Recipient forms that do not bind.
+            tronUri("not-a-tron-address", "enc"),
+            tronUri("0x1111111111111111111111111111111111111111", "enc"),
+            tronUri("", "enc"),
+            tronUri(usdtTronAddr.dropLast(1), "enc"),
+            tronUri(usdtTronAddr.drop(1), "enc"),
+            tronUri("B" + usdtTronAddr.drop(1), "enc"),
+            tronUri("/$usdtTronAddr", "enc"),
+            tronUri("//$usdtTronAddr", "enc"),
+            tronUri("$usdtTronAddr/", "enc"),
+            tronUri("%54" + usdtTronAddr.drop(1), "enc"),
+            "tron:https://example.com/pay?token=$tronContract&$query",
+            // Wrong scheme.
+            "trx:$usdtTronAddr?token=$tronContract&$query"
+        )
+        for (form in forms) {
+            assertEquals(VerifyStatus.Unknown, service(client).verify(form).status, form)
+        }
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `tron without branta params is unknown without a lookup`() = runTest {
+        val client = FakeClient()
+        val none = service(client).verify("tron:$usdtTronAddr?token=$tronContract&amount=1")
+        assertEquals(VerifyStatus.Unknown, none.status)
+        val partial = service(client).verify("tron:$usdtTronAddr?token=$tronContract&branta_id=enc")
+        assertEquals(VerifyStatus.Unknown, partial.status)
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `unparseable tron input is unknown and does not throw`() = runTest {
+        val client = FakeClient()
+        assertEquals(VerifyStatus.Unknown, service(client).verify("tron://[bad/transfer").status)
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `bare tron addresses are unknown without a lookup`() = runTest {
+        val client = FakeClient()
+        listOf(usdtTronAddr, swappedTronAddr, tronContract).forEach {
+            assertEquals(VerifyStatus.Unknown, service(client).verify(it).status, it)
+        }
+        assertTrue(client.lookups.isEmpty())
+    }
+
     // ---- Forms that do not verify
 
     @Test
@@ -961,7 +1105,7 @@ class BrantaServiceTest {
     fun `removed schemes are unknown without a lookup even with valid params`() = runTest {
         val cipher = cipherOf(usdtPolygonAddr)
         val client = clientWith(DestinationType.UsdtPolygon to cipher)
-        for (scheme in listOf("pol", "eth", "bsc", "tron", "ton", "sol")) {
+        for (scheme in listOf("pol", "eth", "bsc", "ton", "sol")) {
             val result = service(client).verify(
                 "$scheme:$usdtPolygonAddr?value=50&branta_id=${encodeUriComponent(cipher)}&branta_secret=$secret"
             )
@@ -1028,6 +1172,8 @@ class BrantaServiceTest {
         private const val usdtBscAddr = "0x55d398326f99059fF775485246999027B3197955"
         private const val usdcBscAddr = "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"
         private const val usdtTronAddr = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
+        private const val tronContract = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+        private const val swappedTronAddr = "TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV"
         private const val usdtTonAddr = "EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by"
         private const val usdtSolanaAddr = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
         private const val usdcSolanaAddr = "7EqQdEULxWcraVx3mXKFjc84LhCkMGZCkRuDofycyinf"

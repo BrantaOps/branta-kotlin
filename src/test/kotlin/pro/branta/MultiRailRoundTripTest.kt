@@ -162,14 +162,48 @@ class MultiRailRoundTripTest {
         assertEquals(VerifyStatus.Tampered, swapped.status)
     }
 
+    /** `tron:` transfer URI for USDT on Tron, as a wallet would show it. */
+    private fun tronUri(recipient: String, encrypted: String, secret: String): String =
+        "tron:$recipient?token=$TRON_CONTRACT" +
+            "&branta_id=${urlQueryEscape(encrypted)}&branta_secret=${urlQueryEscape(secret)}"
+
+    @Test
+    fun `tron rail round trips through tron uri`() = runBlocking {
+        val svc = service()
+        val added = svc.addPayment(
+            PaymentBuilder().addDestination(TRON_RECIPIENT, DestinationType.UsdtTron).setTtl(180).build()
+        )
+        val encrypted = added.payment.destinations.single().value
+        assertEquals(DestinationType.UsdtTron, added.payment.destinations.single().type)
+        assertNotEquals(TRON_RECIPIENT, encrypted)
+
+        val match = svc.verify(tronUri(TRON_RECIPIENT, encrypted, added.secret))
+        assertEquals(VerifyStatus.Match, match.status)
+        assertEquals(listOf(DestinationType.UsdtTron), match.matchedDestinations.map { it.type })
+        assertEquals(TRON_RECIPIENT, match.matchedDestinations.single().value)
+
+        val tampered = svc.verify(tronUri(TRON_SWAPPED, encrypted, added.secret))
+        assertEquals(VerifyStatus.Tampered, tampered.status)
+        val caseOnly = svc.verify(tronUri(TRON_RECIPIENT.replace('y', 'Y'), encrypted, added.secret))
+        assertEquals(VerifyStatus.Tampered, caseOnly.status)
+
+        assertEquals(VerifyStatus.Unknown, svc.verify(TRON_RECIPIENT).status)
+        val noBranta = svc.verify("tron:$TRON_RECIPIENT?token=$TRON_CONTRACT")
+        assertEquals(VerifyStatus.Unknown, noBranta.status)
+        val noToken = svc.verify(
+            "tron:$TRON_RECIPIENT?branta_id=${urlQueryEscape(encrypted)}&branta_secret=${urlQueryEscape(added.secret)}"
+        )
+        assertEquals(VerifyStatus.Unknown, noToken.status)
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("postOnlyRails")
-    fun `tron and ton still encrypt on addPayment`(type: DestinationType, address: String) = runBlocking {
+    fun `ton still encrypts on addPayment`(type: DestinationType, address: String) = runBlocking {
         val svc = service()
         val added = svc.addPayment(PaymentBuilder().addDestination(address, type).setTtl(180).build())
         assertEquals(type, added.payment.destinations.single().type)
         assertNotEquals(address, added.payment.destinations.single().value)
-        // No verify URI exists for these rails, so a bare address stays unknown.
+        // No verify URI exists for this rail, so a bare address stays unknown.
         assertEquals(VerifyStatus.Unknown, svc.verify(address).status)
     }
 
@@ -220,6 +254,9 @@ class MultiRailRoundTripTest {
         }
 
         private const val BITCOIN = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"
+        private const val TRON_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+        private const val TRON_RECIPIENT = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
+        private const val TRON_SWAPPED = "TD5gsCwxykWsLN9aPrq2TAfNjByuZKYp4E"
         private const val BITCOIN_SWAPPED = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
         private const val USDC_SOLANA_RECIPIENT = "H7yyW3Sf7DMRwpovc3DaAsJrkrZ7qxthwdxi45V1EgvA"
         private const val USDT_SOLANA_RECIPIENT = "DcMXDhhFJnoutz8oisA9XKUZRAarDVDqtpGjAcjxcQYL"
@@ -230,7 +267,6 @@ class MultiRailRoundTripTest {
 
         @JvmStatic
         fun postOnlyRails(): Stream<Arguments> = Stream.of(
-            Arguments.of(DestinationType.UsdtTron, "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"),
             Arguments.of(DestinationType.UsdtTon, "EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by")
         )
 

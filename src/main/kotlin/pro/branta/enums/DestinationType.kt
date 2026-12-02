@@ -35,6 +35,13 @@ enum class DestinationType(val wire: String) {
         val type: DestinationType
     )
 
+    /** A `tron:<recipient>?token=<contract>` rail. */
+    internal data class TronTokenRail(
+        /** Base58, so lookup is case-sensitive. */
+        val contract: String,
+        val type: DestinationType
+    )
+
     companion object {
         /** Chain id plus token contract select one destination type. */
         internal val EvmTokenRails: List<EvmTokenRail> = listOf(
@@ -68,13 +75,25 @@ enum class DestinationType(val wire: String) {
         internal fun isSolanaType(type: DestinationType): Boolean =
             SolanaTokenRails.any { it.type == type }
 
+        /** The `token` contract selects one destination type. */
+        internal val TronTokenRails: List<TronTokenRail> = listOf(
+            TronTokenRail("TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", UsdtTron)
+        )
+
+        internal fun tronTokenType(contract: String): DestinationType? =
+            TronTokenRails.firstOrNull { it.contract == contract }?.type
+
+        /** Tron addresses are case-sensitive base58. */
+        internal fun isTronType(type: DestinationType): Boolean =
+            TronTokenRails.any { it.type == type }
+
         /**
          * Address rails `addPayment` encrypts with one UUID secret.
-         * Tron and TON are included so POST still works. They have no verify URI.
+         * TON is included so POST still works. It has no verify URI.
          */
         private val UuidSecretTypes: Set<DestinationType> =
-            setOf(BitcoinAddress, UsdtTron, UsdtTon) + EvmTokenRails.map { it.type } +
-                SolanaTokenRails.map { it.type }
+            setOf(BitcoinAddress, UsdtTon) + EvmTokenRails.map { it.type } +
+                SolanaTokenRails.map { it.type } + TronTokenRails.map { it.type }
 
         fun fromWire(value: String?): DestinationType? = entries.firstOrNull { it.wire == value }
 
