@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-01
+
 ### Added
 - `verify` accepts `tron:` transfer URIs for USDT on Tron (`UsdtTron`): `tron:<recipient>?token=<contract>&branta_id=<id>&branta_secret=<secret>`.
   - The `token` contract selects the type. The recipient is the bound value. Both are case-sensitive. `amount` is not bound.
