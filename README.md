@@ -66,7 +66,7 @@ val result = service.addPayment(payment)
 // Link the sender to result.verifyUrl.
 ```
 
-`addPayment` accepts the types on [Destination types](https://developer.branta.pro/destination-types). Pass the type for stablecoins. A bare address is not auto-detected. `UsdtTron` and `UsdtTon` also encrypt and post, but no URI verifies them.
+`addPayment` accepts the types on [Destination types](https://developer.branta.pro/destination-types). Pass the type for stablecoins. A bare address is not auto-detected. `UsdtTon` also encrypts and posts, but no URI verifies it.
 
 ### Brand
 

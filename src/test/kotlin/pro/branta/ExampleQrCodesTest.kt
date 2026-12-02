@@ -56,6 +56,12 @@ class ExampleQrCodesTest {
     @Test fun `staging usdc solana swapped returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_USDC_SOLANA_TAMPERED, VerifyStatus.Tampered)
     @Test fun `staging usdt solana swapped returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_USDT_SOLANA_TAMPERED, VerifyStatus.Tampered)
     @Test fun `staging bare solana address returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_SOLANA, VerifyStatus.Unknown)
+    @Test fun `staging usdt tron returns a match`() = expect(BrantaEnvironment.Staging, STAGING_USDT_TRON, VerifyStatus.Match)
+    @Test fun `staging usdt tron with an amount returns a match`() = expect(BrantaEnvironment.Staging, STAGING_USDT_TRON_AMOUNT, VerifyStatus.Match)
+    @Test fun `staging usdt tron swapped returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_USDT_TRON_TAMPERED, VerifyStatus.Tampered)
+    @Test fun `staging tron without branta params returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_TRON_NO_BRANTA, VerifyStatus.Unknown)
+    @Test fun `staging tron without a token returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_TRON_NO_TOKEN, VerifyStatus.Unknown)
+    @Test fun `staging bare tron address returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_TRON, VerifyStatus.Unknown)
     @Test fun `staging bare 0x returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_OX, VerifyStatus.Unknown)
     @Test fun `staging not found returns unknown`() = expect(BrantaEnvironment.Staging, NOT_FOUND, VerifyStatus.Unknown)
     @Test fun `staging tampered returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_TAMPERED, VerifyStatus.Tampered)
@@ -104,6 +110,13 @@ class ExampleQrCodesTest {
         private const val STAGING_USDC_SOLANA_TAMPERED = "solana:DcMXDhhFJnoutz8oisA9XKUZRAarDVDqtpGjAcjxcQYL?spl-token=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&amount=1&branta_id=1hcPwW0XevzHtnYOhdFw0AHlAOAVq54M5XrasR5t1uMngeqvm9cX6LJ%2FOZMOAuj3mVQbJjByWAYk%2BpRj%2FGbL2oPUq1hBOaRx&branta_secret=18fc5035-d9ba-40b8-a488-91e57e30d6c8"
         private const val STAGING_USDT_SOLANA_TAMPERED = "solana:H7yyW3Sf7DMRwpovc3DaAsJrkrZ7qxthwdxi45V1EgvA?spl-token=Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB&amount=1&branta_id=vk1kLGXiz5%2F%2BzcEW8m%2FFgYIwk3J8Sb33iip%2Bra2gAjMIubRpxO039LmRYVhxiTRsXOHFoWcNTNNEeKvAd4CHOPmF0Dxb9VOk&branta_secret=0dbbefdb-241a-465f-9292-9f6ff5373ca0"
         private const val STAGING_BARE_SOLANA = "H7yyW3Sf7DMRwpovc3DaAsJrkrZ7qxthwdxi45V1EgvA"
+        // Staging Tron examples from the docs. They expire 2027-12-02 and need regenerating then.
+        private const val STAGING_USDT_TRON = "tron:TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV?token=TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t&branta_id=wXFtIbtQ2Ld8ZMi4kJjdvju3HQboo%2FqvtYRHXobJPWtpb6XcqSftSezRaostYsNMvcv8U0Bw5MWMS4T9F1o%3D&branta_secret=d655f3dd-05d3-42b4-ae2f-51d550b86272"
+        private const val STAGING_USDT_TRON_AMOUNT = "tron:TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV?token=TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t&amount=1&branta_id=wXFtIbtQ2Ld8ZMi4kJjdvju3HQboo%2FqvtYRHXobJPWtpb6XcqSftSezRaostYsNMvcv8U0Bw5MWMS4T9F1o%3D&branta_secret=d655f3dd-05d3-42b4-ae2f-51d550b86272"
+        private const val STAGING_USDT_TRON_TAMPERED = "tron:TD5gsCwxykWsLN9aPrq2TAfNjByuZKYp4E?token=TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t&branta_id=wXFtIbtQ2Ld8ZMi4kJjdvju3HQboo%2FqvtYRHXobJPWtpb6XcqSftSezRaostYsNMvcv8U0Bw5MWMS4T9F1o%3D&branta_secret=d655f3dd-05d3-42b4-ae2f-51d550b86272"
+        private const val STAGING_TRON_NO_BRANTA = "tron:TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV?token=TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+        private const val STAGING_TRON_NO_TOKEN = "tron:TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV?branta_id=wXFtIbtQ2Ld8ZMi4kJjdvju3HQboo%2FqvtYRHXobJPWtpb6XcqSftSezRaostYsNMvcv8U0Bw5MWMS4T9F1o%3D&branta_secret=d655f3dd-05d3-42b4-ae2f-51d550b86272"
+        private const val STAGING_BARE_TRON = "TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV"
         private const val STAGING_BARE_OX = "0x278297528c32eCa01295B0d2135984d3442ec963"
         private const val STAGING_TAMPERED = "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?branta_id=6SpYCe23r79x0t8rNvmjWqhrg8hen4xz%2FYSXhNJ9HLSYrTRPnm%2BSwAuf6NOKobnwE%2B3MQBNkyTnCtIWpKKX2E9ZUWVedig%3D%3D&branta_secret=05eb145d-b5cb-452a-9256-0bdfd9a15ffa"
     }

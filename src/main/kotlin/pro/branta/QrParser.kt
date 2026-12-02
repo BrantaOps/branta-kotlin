@@ -5,7 +5,7 @@ import java.net.URI
 
 internal data class QrDestination(
     val value: String,
-    /** Rail this value belongs to. Set for bitcoin, ERC-681, and Solana Pay transfers. */
+    /** Rail this value belongs to. Set for bitcoin, ERC-681, Solana Pay, and `tron:` transfers. */
     val type: DestinationType? = null,
     /** Visible address that participates in the secret-key swap check. */
     val secretKey: Boolean = false
@@ -104,8 +104,8 @@ private fun parseErc681(text: String): Erc681Transfer? {
     return Erc681Transfer(type, address)
 }
 
-/** Text of a `solana:` URI between the scheme and the first `?` or `#`, taken raw. */
-private fun solanaPath(text: String): String {
+/** Text of a `solana:` or `tron:` URI between the scheme and the first `?` or `#`, taken raw. */
+private fun rawSchemePath(text: String): String {
     var path = text.substring(text.indexOf(':') + 1)
     val cut = path.indexOfFirst { it == '?' || it == '#' }
     if (cut != -1) path = path.substring(0, cut)
@@ -118,18 +118,36 @@ private const val BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij
 private fun isSolanaAddress(value: String): Boolean =
     value.length in 32..44 && value.all { it in BASE58_ALPHABET }
 
-private data class SolanaPayTransfer(val type: DestinationType, val address: String)
+/** A `solana:` or `tron:` transfer: one type and the base58 recipient. */
+private data class Base58Transfer(val type: DestinationType, val address: String)
 
 /**
  * Solana Pay transfer. `spl-token` selects one destination type, and a missing or unlisted mint is not bound.
  * The recipient is the base58 path, case-sensitive and raw. A URL there is a transaction request, which is not bound.
  */
-private fun parseSolanaPay(text: String): SolanaPayTransfer? {
-    val path = solanaPath(text)
+private fun parseSolanaPay(text: String): Base58Transfer? {
+    val path = rawSchemePath(text)
     if (!isSolanaAddress(path)) return null
     val mint = parseQueryString(queryFromText(text))["spl-token"] ?: return null
     val type = DestinationType.solanaTokenType(mint) ?: return null
-    return SolanaPayTransfer(type, path)
+    return Base58Transfer(type, path)
+}
+
+/** `T` then 33 base58 characters. */
+private fun isTronAddress(value: String): Boolean =
+    value.length == 34 && value[0] == 'T' && value.all { it in BASE58_ALPHABET }
+
+/**
+ * Tron transfer. `token` selects one destination type, and a missing or unlisted contract is not bound.
+ * The recipient is the base58 path, case-sensitive and raw. A missing `token` is a native TRX request, which is not bound.
+ */
+private fun parseTron(text: String): Base58Transfer? {
+    // The path is the recipient and nothing else. `tron:/<addr>` is not the documented shape.
+    val path = rawSchemePath(text)
+    if (!isTronAddress(path)) return null
+    val contract = parseQueryString(queryFromText(text))["token"] ?: return null
+    val type = DestinationType.tronTokenType(contract) ?: return null
+    return Base58Transfer(type, path)
 }
 
 private fun destinationFromText(text: String): String? =
@@ -143,6 +161,7 @@ internal class QrParser(qrText: String) {
      * Destination types this scan may decrypt.
      * ERC-681 sets one type from the chain id and token contract.
      * Solana Pay sets one type from the `spl-token` mint.
+     * `tron:` sets one type from the `token` contract.
      * Bitcoin sets `BitcoinAddress`.
      */
     var expectedSecretKeyTypes: List<DestinationType> = emptyList()
@@ -168,8 +187,8 @@ internal class QrParser(qrText: String) {
                 onChainEncryptionText = queryParams["branta_id"]
                 onChainEncryptionSecret = queryParams["branta_secret"]
             }
-        } else if (scheme == "solana") {
-            val transfer = parseSolanaPay(text)
+        } else if (scheme == "solana" || scheme == "tron") {
+            val transfer = if (scheme == "solana") parseSolanaPay(text) else parseTron(text)
             if (transfer == null) {
                 destinations.add(QrDestination(text, null))
             } else {
