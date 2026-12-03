@@ -30,22 +30,15 @@ val result = service.verify(input)
 
 when (result.status) {
     VerifyStatus.Match -> {
-        // Show the card for result.payments.first(). Link it to result.verifyUrl.
-        // For EVM stablecoins, token is on result.matchedDestinations[i].type. Pay from that list.
+        // verified: result.payments, result.matchedDestinations, result.verifyUrl
     }
-    VerifyStatus.Unknown -> {
-        // Not in Branta — show nothing.
-    }
-    VerifyStatus.Tampered -> {
-        // Destination was altered. Warn. Do not show a verified card.
-    }
-    VerifyStatus.Incomplete -> {
-        // Branta could not complete the check. Tell the user. Do not block send.
-    }
+    VerifyStatus.Unknown -> {}
+    VerifyStatus.Tampered -> {}
+    VerifyStatus.Incomplete -> {}
 }
 ```
 
-Rules for each status: [Status rules](https://developer.branta.pro/setup/send/status-rules). Supported types: [Destination types](https://developer.branta.pro/destination-types).
+What to show for each status: [Send](https://developer.branta.pro/setup/send). What produces each status: [Status rules](https://developer.branta.pro/setup/send/status-rules).
 
 ## Receive
 
@@ -66,7 +59,7 @@ val result = service.addPayment(payment)
 // Link the sender to result.verifyUrl.
 ```
 
-`addPayment` accepts the types on [Destination types](https://developer.branta.pro/destination-types). Pass the type for stablecoins. A bare address is not auto-detected. `UsdtTon` also encrypts and posts, but no URI verifies it.
+`addPayment` accepts the types on [Destination types](https://developer.branta.pro/destination-types).
 
 ### Brand
 
@@ -79,11 +72,9 @@ val payment = PaymentBuilder()
     .build()
 ```
 
-`setChildPlatform` and `Payment.childPlatform` are the deprecated old names. They still work and delegate to `setBrand` / `brand`, and the SDK now sends `brand` on the wire.
-
 ### HMAC signing
 
-If Branta enabled Require HMAC on your platform, create a Secret in Guardrail and set it as `hmacSecret`. The service signs each `addPayment`. Keep it server-side. See [HMAC signing](https://developer.branta.pro/setup/receive/hmac-signing).
+Create a Secret in Guardrail and set it as `hmacSecret`. The service signs each `addPayment`. Keep it server-side. See [HMAC signing](https://developer.branta.pro/setup/receive/hmac-signing).
 
 ```kotlin
 val service = BrantaService(
