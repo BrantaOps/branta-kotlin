@@ -636,6 +636,46 @@ class QrParserTest {
     }
 
     @Test
+    fun `ton does not bind userinfo, port, host case or dot segments`() {
+        val other = "EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by"
+        val query = "jetton=$tonMaster&branta_id=abc&branta_secret=1234"
+
+        // Positive control: the plain form still binds.
+        val control = QrParser("ton://transfer/$tonRecipient?$query")
+        assertEquals(tonRecipient, control.destination)
+        assertEquals(DestinationType.UsdtTon, control.destinationType)
+        assertEquals(listOf(DestinationType.UsdtTon), control.expectedSecretKeyTypes)
+        assertEquals("abc", control.onChainEncryptionText)
+        assertEquals("1234", control.onChainEncryptionSecret)
+
+        val forms = listOf(
+            // Userinfo, even when it looks like the host or a recipient.
+            "ton://x@transfer/$tonRecipient?$query",
+            "ton://$other@transfer/$tonRecipient?$query",
+            "ton://transfer@transfer/$tonRecipient?$query",
+            // A port, empty or not.
+            "ton://transfer:80/$tonRecipient?$query",
+            "ton://transfer:/$tonRecipient?$query",
+            // The host is lowercase `transfer`.
+            "ton://TRANSFER/$tonRecipient?$query",
+            // Dot segments are not resolved.
+            "ton://transfer/$other/../$tonRecipient?$query",
+            "ton://transfer/./$tonRecipient?$query",
+            // A percent-encoded recipient is not decoded (%45 is "E").
+            "ton://transfer/%45${tonRecipient.drop(1)}?$query"
+        )
+        for (uri in forms) {
+            val parser = QrParser(uri)
+            assertNull(parser.destinationType, uri)
+            assertEquals(uri, parser.destination, uri)
+            assertTrue(parser.expectedSecretKeyTypes.isEmpty(), uri)
+            assertNull(parser.onChainEncryptionText, uri)
+            assertNull(parser.onChainEncryptionSecret, uri)
+            assertFalse(parser.destinations.single().secretKey, uri)
+        }
+    }
+
+    @Test
     fun `unparseable ton is an untyped destination`() {
         val parser = QrParser("ton://[bad/transfer")
         assertNull(parser.destinationType)
