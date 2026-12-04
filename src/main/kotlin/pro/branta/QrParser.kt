@@ -5,7 +5,7 @@ import java.net.URI
 
 internal data class QrDestination(
     val value: String,
-    /** Rail this value belongs to. Set for bitcoin, ERC-681, Solana Pay, and `tron:` transfers. */
+    /** Rail this value belongs to. Set for bitcoin, ERC-681, Solana Pay, `tron:`, and `ton://transfer` transfers. */
     val type: DestinationType? = null,
     /** Visible address that participates in the secret-key swap check. */
     val secretKey: Boolean = false
@@ -118,19 +118,19 @@ private const val BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij
 private fun isSolanaAddress(value: String): Boolean =
     value.length in 32..44 && value.all { it in BASE58_ALPHABET }
 
-/** A `solana:` or `tron:` transfer: one type and the base58 recipient. */
-private data class Base58Transfer(val type: DestinationType, val address: String)
+/** A `solana:`, `tron:`, or `ton://transfer` transfer: one type and the recipient. */
+private data class RecipientTransfer(val type: DestinationType, val address: String)
 
 /**
  * Solana Pay transfer. `spl-token` selects one destination type, and a missing or unlisted mint is not bound.
  * The recipient is the base58 path, case-sensitive and raw. A URL there is a transaction request, which is not bound.
  */
-private fun parseSolanaPay(text: String): Base58Transfer? {
+private fun parseSolanaPay(text: String): RecipientTransfer? {
     val path = rawSchemePath(text)
     if (!isSolanaAddress(path)) return null
     val mint = parseQueryString(queryFromText(text))["spl-token"] ?: return null
     val type = DestinationType.solanaTokenType(mint) ?: return null
-    return Base58Transfer(type, path)
+    return RecipientTransfer(type, path)
 }
 
 /** `T` then 33 base58 characters. */
@@ -141,13 +141,38 @@ private fun isTronAddress(value: String): Boolean =
  * Tron transfer. `token` selects one destination type, and a missing or unlisted contract is not bound.
  * The recipient is the base58 path, case-sensitive and raw. A missing `token` is a native TRX request, which is not bound.
  */
-private fun parseTron(text: String): Base58Transfer? {
+private fun parseTron(text: String): RecipientTransfer? {
     // The path is the recipient and nothing else. `tron:/<addr>` is not the documented shape.
     val path = rawSchemePath(text)
     if (!isTronAddress(path)) return null
     val contract = parseQueryString(queryFromText(text))["token"] ?: return null
     val type = DestinationType.tronTokenType(contract) ?: return null
-    return Base58Transfer(type, path)
+    return RecipientTransfer(type, path)
+}
+
+private const val TON_TRANSFER_PREFIX = "//transfer/"
+private const val TON_ADDRESS_LENGTH = 48
+
+/** ASCII letters, digits, `-` and `_`. */
+private fun isBase64UrlChar(c: Char): Boolean =
+    c in 'A'..'Z' || c in 'a'..'z' || isAsciiDigit(c) || c == '-' || c == '_'
+
+/**
+ * TON jetton transfer, `ton://transfer/<recipient>?jetton=<master>`. `jetton` selects one destination type,
+ * and a missing or unlisted master is not bound. A missing `jetton` is a native Toncoin transfer, which is not bound.
+ * The recipient is a 48-character base64url path, case-sensitive and raw.
+ */
+private fun parseTon(text: String): RecipientTransfer? {
+    // `transfer` is the host and the recipient is the whole path. Any other shape is not the documented one.
+    val afterScheme = text.substring(text.indexOf(':') + 1)
+    if (!afterScheme.startsWith(TON_TRANSFER_PREFIX)) return null
+    var recipient = afterScheme.substring(TON_TRANSFER_PREFIX.length)
+    val cut = recipient.indexOfFirst { it == '?' || it == '#' }
+    if (cut != -1) recipient = recipient.substring(0, cut)
+    if (recipient.length != TON_ADDRESS_LENGTH || !recipient.all(::isBase64UrlChar)) return null
+    val master = parseQueryString(queryFromText(text))["jetton"] ?: return null
+    val type = DestinationType.tonTokenType(master) ?: return null
+    return RecipientTransfer(type, recipient)
 }
 
 private fun destinationFromText(text: String): String? =
@@ -162,6 +187,7 @@ internal class QrParser(qrText: String) {
      * ERC-681 sets one type from the chain id and token contract.
      * Solana Pay sets one type from the `spl-token` mint.
      * `tron:` sets one type from the `token` contract.
+     * `ton://transfer` sets one type from the `jetton` master.
      * Bitcoin sets `BitcoinAddress`.
      */
     var expectedSecretKeyTypes: List<DestinationType> = emptyList()
@@ -187,8 +213,12 @@ internal class QrParser(qrText: String) {
                 onChainEncryptionText = queryParams["branta_id"]
                 onChainEncryptionSecret = queryParams["branta_secret"]
             }
-        } else if (scheme == "solana" || scheme == "tron") {
-            val transfer = if (scheme == "solana") parseSolanaPay(text) else parseTron(text)
+        } else if (scheme == "solana" || scheme == "tron" || scheme == "ton") {
+            val transfer = when (scheme) {
+                "solana" -> parseSolanaPay(text)
+                "tron" -> parseTron(text)
+                else -> parseTon(text)
+            }
             if (transfer == null) {
                 destinations.add(QrDestination(text, null))
             } else {

@@ -62,6 +62,12 @@ class ExampleQrCodesTest {
     @Test fun `staging tron without branta params returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_TRON_NO_BRANTA, VerifyStatus.Unknown)
     @Test fun `staging tron without a token returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_TRON_NO_TOKEN, VerifyStatus.Unknown)
     @Test fun `staging bare tron address returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_TRON, VerifyStatus.Unknown)
+    // The TON examples expire 2027-12-04. Regenerate them then.
+    @Test fun `staging usdt ton returns a match`() = expect(BrantaEnvironment.Staging, STAGING_USDT_TON, VerifyStatus.Match)
+    @Test fun `staging usdt ton swapped returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_USDT_TON_TAMPERED, VerifyStatus.Tampered)
+    @Test fun `staging ton without branta params returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_TON_NO_BRANTA, VerifyStatus.Unknown)
+    @Test fun `staging ton without a jetton returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_TON_NO_JETTON, VerifyStatus.Unknown)
+    @Test fun `staging bare ton address returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_TON, VerifyStatus.Unknown)
     @Test fun `staging bare 0x returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_OX, VerifyStatus.Unknown)
     @Test fun `staging not found returns unknown`() = expect(BrantaEnvironment.Staging, NOT_FOUND, VerifyStatus.Unknown)
     @Test fun `staging tampered returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_TAMPERED, VerifyStatus.Tampered)
@@ -117,6 +123,12 @@ class ExampleQrCodesTest {
         private const val STAGING_TRON_NO_BRANTA = "tron:TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV?token=TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
         private const val STAGING_TRON_NO_TOKEN = "tron:TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV?branta_id=wXFtIbtQ2Ld8ZMi4kJjdvju3HQboo%2FqvtYRHXobJPWtpb6XcqSftSezRaostYsNMvcv8U0Bw5MWMS4T9F1o%3D&branta_secret=d655f3dd-05d3-42b4-ae2f-51d550b86272"
         private const val STAGING_BARE_TRON = "TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV"
+        // Staging TON examples from the docs. They expire 2027-12-04 and need regenerating then.
+        private const val STAGING_USDT_TON = "ton://transfer/EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by?jetton=EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs&branta_id=1gVqK%2BJEduLueAPOVVn%2FLwcfANIiPdU%2BhmruYrQcyHEPADC7oo%2BBOrJHQ6QUkekzakpKTtawdnGK4eR5GaNKndooVd2qbR2eOpC5tg%3D%3D&branta_secret=196d0478-3b6f-4214-84e6-3d01786bd367"
+        private const val STAGING_USDT_TON_TAMPERED = "ton://transfer/UQDYzZmfsrGzhObKJUw4gzdeIxEai3jAFbiGKGwxvxHinf4K?jetton=EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs&branta_id=1gVqK%2BJEduLueAPOVVn%2FLwcfANIiPdU%2BhmruYrQcyHEPADC7oo%2BBOrJHQ6QUkekzakpKTtawdnGK4eR5GaNKndooVd2qbR2eOpC5tg%3D%3D&branta_secret=196d0478-3b6f-4214-84e6-3d01786bd367"
+        private const val STAGING_TON_NO_BRANTA = "ton://transfer/EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by?jetton=EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs"
+        private const val STAGING_TON_NO_JETTON = "ton://transfer/EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by?branta_id=1gVqK%2BJEduLueAPOVVn%2FLwcfANIiPdU%2BhmruYrQcyHEPADC7oo%2BBOrJHQ6QUkekzakpKTtawdnGK4eR5GaNKndooVd2qbR2eOpC5tg%3D%3D&branta_secret=196d0478-3b6f-4214-84e6-3d01786bd367"
+        private const val STAGING_BARE_TON = "EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by"
         private const val STAGING_BARE_OX = "0x278297528c32eCa01295B0d2135984d3442ec963"
         private const val STAGING_TAMPERED = "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?branta_id=6SpYCe23r79x0t8rNvmjWqhrg8hen4xz%2FYSXhNJ9HLSYrTRPnm%2BSwAuf6NOKobnwE%2B3MQBNkyTnCtIWpKKX2E9ZUWVedig%3D%3D&branta_secret=05eb145d-b5cb-452a-9256-0bdfd9a15ffa"
     }

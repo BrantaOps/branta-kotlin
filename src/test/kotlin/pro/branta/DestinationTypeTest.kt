@@ -98,6 +98,27 @@ class DestinationTypeTest {
     }
 
     @Test
+    fun `tonTokenType selects by exact jetton master`() {
+        assertEquals(1, DestinationType.TonTokenRails.size)
+        val master = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs"
+        assertEquals(DestinationType.UsdtTon, DestinationType.tonTokenType(master))
+        // Masters are base64url, so case matters.
+        assertNull(DestinationType.tonTokenType(master.lowercase()))
+        assertNull(DestinationType.tonTokenType(master.uppercase()))
+        assertNull(DestinationType.tonTokenType(""))
+        assertNull(DestinationType.tonTokenType("EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by"))
+    }
+
+    @Test
+    fun `isTonType covers only the ton rail`() {
+        assertTrue(DestinationType.isTonType(DestinationType.UsdtTon))
+        listOf(
+            DestinationType.BitcoinAddress, DestinationType.UsdtSolana, DestinationType.UsdcSolana,
+            DestinationType.UsdtTron, DestinationType.UsdtPolygon, DestinationType.UsdcEthereum
+        ).forEach { assertFalse(DestinationType.isTonType(it), it.wire) }
+    }
+
+    @Test
     fun `isSolanaType covers only the solana rails`() {
         assertTrue(DestinationType.isSolanaType(DestinationType.UsdcSolana))
         assertTrue(DestinationType.isSolanaType(DestinationType.UsdtSolana))
@@ -108,7 +129,7 @@ class DestinationTypeTest {
     }
 
     @Test
-    fun `secret key helper covers bitcoin, evm, solana and tron rails, and post-only types`() {
+    fun `secret key helper covers bitcoin, evm, solana, tron and ton rails`() {
         assertTrue(DestinationType.isSecretKeyAddress(DestinationType.BitcoinAddress))
         DestinationType.EvmTokenRails.forEach {
             assertTrue(DestinationType.isSecretKeyAddress(it.type), it.type.wire)
@@ -119,8 +140,9 @@ class DestinationTypeTest {
         DestinationType.TronTokenRails.forEach {
             assertTrue(DestinationType.isSecretKeyAddress(it.type), it.type.wire)
         }
-        // TON still encrypts on addPayment. It has no verify URI.
-        assertTrue(DestinationType.isSecretKeyAddress(DestinationType.UsdtTon))
+        DestinationType.TonTokenRails.forEach {
+            assertTrue(DestinationType.isSecretKeyAddress(it.type), it.type.wire)
+        }
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.ArkAddress))
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.SilentPayment))
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.Bolt11))

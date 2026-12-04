@@ -527,6 +527,122 @@ class QrParserTest {
         assertNull(parser.onChainEncryptionText)
     }
 
+    private val tonMaster = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs"
+    private val tonRecipient = "UQDYzZmfsrGzhObKJUw4gzdeIxEai3jAFbiGKGwxvxHinf4K"
+
+    @Test
+    fun `ton transfer binds the recipient and one type`() {
+        val parser = QrParser(
+            "ton://transfer/$tonRecipient?jetton=$tonMaster&amount=5000&text=hello" +
+                "&branta_id=abc%2Bdef%3D&branta_secret=sec"
+        )
+        assertEquals(tonRecipient, parser.destination)
+        assertEquals(DestinationType.UsdtTon, parser.destinationType)
+        assertEquals(1, parser.destinations.size)
+        assertTrue(parser.destinations.single().secretKey)
+        assertEquals(listOf(DestinationType.UsdtTon), parser.expectedSecretKeyTypes)
+        assertEquals("abc+def=", parser.onChainEncryptionText)
+        assertEquals("sec", parser.onChainEncryptionSecret)
+        assertFalse(parser.hasUnverifiableInstruction)
+    }
+
+    @Test
+    fun `every ton rail binds the recipient and one type`() {
+        for (rail in DestinationType.TonTokenRails) {
+            val parser = QrParser("ton://transfer/$tonRecipient?jetton=${rail.master}&branta_id=a&branta_secret=b")
+            assertEquals(tonRecipient, parser.destination, rail.type.wire)
+            assertEquals(rail.type, parser.destinationType, rail.type.wire)
+            assertEquals(listOf(rail.type), parser.expectedSecretKeyTypes, rail.type.wire)
+        }
+    }
+
+    @Test
+    fun `ton keeps the recipient case and the first repeated key wins, and the fragment is ignored`() {
+        val parser = QrParser(
+            "TON://transfer/$tonRecipient?JETTON=$tonMaster&jetton=$tonRecipient" +
+                "&branta_id=id&branta_secret=sec#jetton=$tonRecipient"
+        )
+        assertEquals(tonRecipient, parser.destination)
+        assertEquals(DestinationType.UsdtTon, parser.destinationType)
+        assertEquals(DestinationType.UsdtTon, QrParser("Ton://transfer/$tonRecipient?jetton=$tonMaster").destinationType)
+
+        // The first jetton is the unlisted one, so nothing binds.
+        val first = QrParser("ton://transfer/$tonRecipient?jetton=$tonRecipient&jetton=$tonMaster&branta_id=a&branta_secret=b")
+        assertNull(first.destinationType)
+
+        // A "?" inside the fragment is not a query.
+        val fragmentQuery = QrParser("ton://transfer/$tonRecipient#?jetton=$tonMaster&branta_id=a&branta_secret=b")
+        assertNull(fragmentQuery.destinationType)
+        assertNull(fragmentQuery.onChainEncryptionText)
+    }
+
+    @Test
+    fun `ton ignores text, bin and exp`() {
+        val parser = QrParser(
+            "ton://transfer/$tonRecipient?jetton=$tonMaster&amount=1&text=x&bin=te6cc&exp=1900000000" +
+                "&branta_id=id&branta_secret=sec"
+        )
+        assertEquals(tonRecipient, parser.destination)
+        assertEquals(DestinationType.UsdtTon, parser.destinationType)
+        assertEquals(1, parser.destinations.size)
+    }
+
+    @Test
+    fun `ton forms that do not bind`() {
+        val query = "branta_id=abc&branta_secret=1234"
+        val forms = listOf(
+            // Native Toncoin has no jetton, and other masters are not listed.
+            "ton://transfer/$tonRecipient?amount=5000&$query",
+            "ton://transfer/$tonRecipient?jetton=&$query",
+            "ton://transfer/$tonRecipient?jetton=$tonRecipient&$query",
+            "ton://transfer/$tonRecipient?jetton=${tonMaster.lowercase()}&$query",
+            "ton://transfer/$tonRecipient?jetton=${tonMaster.uppercase()}&$query",
+            // Recipient is 47 or 49 characters, a raw address, or empty.
+            "ton://transfer/${tonRecipient.drop(1)}?jetton=$tonMaster&$query",
+            "ton://transfer/${tonRecipient}A?jetton=$tonMaster&$query",
+            "ton://transfer/0:83dfd552e63729b472fcbcc8c45ebcc6691702558b68ec7527e1ba403a0f31a8?jetton=$tonMaster&$query",
+            "ton://transfer/?jetton=$tonMaster&$query",
+            // 48 characters, but not base64url.
+            "ton://transfer/${tonRecipient.dropLast(1)}+?jetton=$tonMaster&$query",
+            "ton://transfer/${tonRecipient.dropLast(1)}=?jetton=$tonMaster&$query",
+            "ton://transfer/${tonRecipient.dropLast(1)}%?jetton=$tonMaster&$query",
+            // Slashes are not stripped, and the path is not percent-decoded.
+            "ton://transfer/$tonRecipient/?jetton=$tonMaster&$query",
+            "ton://transfer//$tonRecipient?jetton=$tonMaster&$query",
+            "ton://transfer/%55${tonRecipient.drop(1)}?jetton=$tonMaster&$query",
+            // Any host but `transfer`, or no host.
+            "ton://send/$tonRecipient?jetton=$tonMaster&$query",
+            "ton://Transfer/$tonRecipient?jetton=$tonMaster&$query",
+            "ton://transfer@evil.example/$tonRecipient?jetton=$tonMaster&$query",
+            "ton://transfer:80/$tonRecipient?jetton=$tonMaster&$query",
+            "ton://transfer.example/$tonRecipient?jetton=$tonMaster&$query",
+            "ton://transfer?jetton=$tonMaster&$query",
+            "ton:$tonRecipient?jetton=$tonMaster&$query",
+            "ton:transfer/$tonRecipient?jetton=$tonMaster&$query",
+            "ton://$tonRecipient?jetton=$tonMaster&$query",
+            "ton:///transfer/$tonRecipient?jetton=$tonMaster&$query",
+            // Wrong scheme.
+            "tonkeeper://transfer/$tonRecipient?jetton=$tonMaster&$query"
+        )
+        for (uri in forms) {
+            val parser = QrParser(uri)
+            assertNull(parser.destinationType, uri)
+            assertEquals(uri, parser.destination, uri)
+            assertTrue(parser.expectedSecretKeyTypes.isEmpty(), uri)
+            assertNull(parser.onChainEncryptionText, uri)
+            assertNull(parser.onChainEncryptionSecret, uri)
+            assertFalse(parser.destinations.single().secretKey, uri)
+        }
+    }
+
+    @Test
+    fun `unparseable ton is an untyped destination`() {
+        val parser = QrParser("ton://[bad/transfer")
+        assertNull(parser.destinationType)
+        assertEquals("ton://[bad/transfer", parser.destination)
+        assertTrue(parser.expectedSecretKeyTypes.isEmpty())
+    }
+
     @Test
     fun `bitcoin uri expects the bitcoin secret-key family`() {
         val parser = QrParser("bitcoin:bc1qmerchant?branta_id=enc&branta_secret=sec")

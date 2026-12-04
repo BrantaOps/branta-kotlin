@@ -42,6 +42,13 @@ enum class DestinationType(val wire: String) {
         val type: DestinationType
     )
 
+    /** A `ton://transfer/<recipient>?jetton=<master>` rail. */
+    internal data class TonTokenRail(
+        /** Base64url, so lookup is case-sensitive. */
+        val master: String,
+        val type: DestinationType
+    )
+
     companion object {
         /** Chain id plus token contract select one destination type. */
         internal val EvmTokenRails: List<EvmTokenRail> = listOf(
@@ -87,13 +94,23 @@ enum class DestinationType(val wire: String) {
         internal fun isTronType(type: DestinationType): Boolean =
             TronTokenRails.any { it.type == type }
 
-        /**
-         * Address rails `addPayment` encrypts with one UUID secret.
-         * TON is included so POST still works. It has no verify URI.
-         */
+        /** The `jetton` master selects one destination type. */
+        internal val TonTokenRails: List<TonTokenRail> = listOf(
+            TonTokenRail("EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs", UsdtTon)
+        )
+
+        internal fun tonTokenType(master: String): DestinationType? =
+            TonTokenRails.firstOrNull { it.master == master }?.type
+
+        /** TON addresses are case-sensitive base64url, and one wallet has several string forms. */
+        internal fun isTonType(type: DestinationType): Boolean =
+            TonTokenRails.any { it.type == type }
+
+        /** Address rails `addPayment` encrypts with one UUID secret. */
         private val UuidSecretTypes: Set<DestinationType> =
-            setOf(BitcoinAddress, UsdtTon) + EvmTokenRails.map { it.type } +
-                SolanaTokenRails.map { it.type } + TronTokenRails.map { it.type }
+            setOf(BitcoinAddress) + EvmTokenRails.map { it.type } +
+                SolanaTokenRails.map { it.type } + TronTokenRails.map { it.type } +
+                TonTokenRails.map { it.type }
 
         fun fromWire(value: String?): DestinationType? = entries.firstOrNull { it.wire == value }
 
