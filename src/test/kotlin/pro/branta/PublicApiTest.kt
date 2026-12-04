@@ -119,8 +119,11 @@ class PublicApiTest {
         assertEquals(KVisibility.INTERNAL, solanaRails.visibility)
         val tronRails = companion.declaredMemberProperties.first { it.name == "TronTokenRails" }
         assertEquals(KVisibility.INTERNAL, tronRails.visibility)
+        val tonRails = companion.declaredMemberProperties.first { it.name == "TonTokenRails" }
+        assertEquals(KVisibility.INTERNAL, tonRails.visibility)
         val internalFunctions = listOf(
-            "isSecretKeyAddress", "evmTokenType", "solanaTokenType", "isSolanaType", "tronTokenType", "isTronType"
+            "isSecretKeyAddress", "evmTokenType", "solanaTokenType", "isSolanaType", "tronTokenType", "isTronType",
+            "tonTokenType", "isTonType"
         )
         for (name in internalFunctions) {
             val fn = companion.declaredFunctions.first { it.name == name }
