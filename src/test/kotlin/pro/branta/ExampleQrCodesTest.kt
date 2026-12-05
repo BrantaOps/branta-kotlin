@@ -3,6 +3,8 @@ package pro.branta
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -84,6 +86,27 @@ class ExampleQrCodesTest {
     @Test fun `staging not found returns unknown`() = expect(BrantaEnvironment.Staging, NOT_FOUND, VerifyStatus.Unknown)
     @Test fun `staging tampered returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_TAMPERED, VerifyStatus.Tampered)
 
+    // The brand examples expire 2027-12-05. Regenerate them then. The brand is the main card and the
+    // publishing platform comes back as parentPlatform.
+    @Test fun `staging brand with a logo is the main card with branta as the parent`() = runBlocking {
+        val result = service(BrantaEnvironment.Staging).verify(STAGING_BRAND_WITH_LOGO)
+        assertEquals(VerifyStatus.Match, result.status)
+        val payment = result.payments.single()
+        assertEquals("Acme Coffee", payment.platform)
+        assertTrue(payment.platformLogoUrl!!.startsWith("https://staging.guardrail.branta.pro/"))
+        assertNull(payment.platformLogoLightUrl)
+        assertEquals("Branta", payment.parentPlatform?.name)
+    }
+    @Test fun `staging brand with a name only has no logo and does not borrow the parent logo`() = runBlocking {
+        val result = service(BrantaEnvironment.Staging).verify(STAGING_BRAND_NAME_ONLY)
+        assertEquals(VerifyStatus.Match, result.status)
+        val payment = result.payments.single()
+        assertEquals("Acme Tea", payment.platform)
+        assertNull(payment.platformLogoUrl)
+        assertNull(payment.platformLogoLightUrl)
+        assertEquals("Branta", payment.parentPlatform?.name)
+    }
+
     private fun expect(environment: BrantaEnvironment, input: String, status: VerifyStatus) = runBlocking {
         assertEquals(status, service(environment).verify(input).status)
     }
@@ -149,6 +172,8 @@ class ExampleQrCodesTest {
         private const val STAGING_NATIVE_ETH_ADDRESS_PARAM = "ethereum:0x278297528c32eCa01295B0d2135984d3442ec963@1?address=0x2222222222222222222222222222222222222222&value=10000000000000000&branta_id=5S1FWw40XxU%2FX05OI53OqGfKyOMJnLg6qqMqfCB8M8Bc1a%2B6FXhuKSeEcwr5S5w9LSGhoQqD%2FQN7NGNIeUYi%2FGU0HfpH7w%3D%3D&branta_secret=fd040b80-ffee-4407-ac47-2265b230e5cc"
         private const val STAGING_BARE_ETH = "0x278297528c32eCa01295B0d2135984d3442ec963"
         private const val STAGING_BARE_OX = "0x278297528c32eCa01295B0d2135984d3442ec963"
+        private const val STAGING_BRAND_WITH_LOGO = "bitcoin:bc1qgw3dzmhnyvcswc9r0v0z0ajtp8ulm4nuyeahwr?branta_id=DKc5dg1kCGEdiIO27S4p2aVKOKL804Kv3p6BslsE52o7cZkJHQj0h3%2F96w11k%2BlReBoVQRdU5jAeLvlqBb7gIjxqfBS3Rw%3D%3D&branta_secret=83e36aa5-f69d-47a3-9a9a-e6297d670f6f"
+        private const val STAGING_BRAND_NAME_ONLY = "bitcoin:bc1qgw3dzmhnyvcswc9r0v0z0ajtp8ulm4nuyeahwr?branta_id=koSht6T6MwZACBxEBXrBLNP7jyhQe47B6NdpJgRr%2BdjKkMAcK7LKNcDU65Bi%2FcK26FiDQoe1CI2CVvBPeZj3GnaWMIS3%2Fg%3D%3D&branta_secret=cef631fe-6d2a-491c-8c90-811325276a7f"
         private const val STAGING_TAMPERED = "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?branta_id=6SpYCe23r79x0t8rNvmjWqhrg8hen4xz%2FYSXhNJ9HLSYrTRPnm%2BSwAuf6NOKobnwE%2B3MQBNkyTnCtIWpKKX2E9ZUWVedig%3D%3D&branta_secret=05eb145d-b5cb-452a-9256-0bdfd9a15ffa"
     }
 }
