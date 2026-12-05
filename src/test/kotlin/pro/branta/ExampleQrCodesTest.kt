@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import pro.branta.enums.BrantaEnvironment
+import pro.branta.enums.DestinationType
 import pro.branta.enums.VerifyStatus
 
 class ExampleQrCodesTest {
@@ -68,6 +69,17 @@ class ExampleQrCodesTest {
     @Test fun `staging ton without branta params returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_TON_NO_BRANTA, VerifyStatus.Unknown)
     @Test fun `staging ton without a jetton returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_TON_NO_JETTON, VerifyStatus.Unknown)
     @Test fun `staging bare ton address returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_TON, VerifyStatus.Unknown)
+    // The native ETH examples expire 2027-12-04. Regenerate them then.
+    @Test fun `staging native eth returns a match bound to eth_ethereum only`() = runBlocking {
+        val result = service(BrantaEnvironment.Staging).verify(STAGING_NATIVE_ETH)
+        assertEquals(VerifyStatus.Match, result.status)
+        assertEquals(listOf(DestinationType.EthEthereum), result.matchedDestinations.map { it.type })
+    }
+    @Test fun `staging native eth swapped returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_NATIVE_ETH_TAMPERED, VerifyStatus.Tampered)
+    @Test fun `staging bare eth address returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_ETH, VerifyStatus.Unknown)
+    @Test fun `staging native eth without branta params returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_NATIVE_ETH_NO_BRANTA, VerifyStatus.Unknown)
+    @Test fun `staging native eth without a chain id returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_NATIVE_ETH_NO_CHAIN_ID, VerifyStatus.Unknown)
+    @Test fun `staging native eth with an address param returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_NATIVE_ETH_ADDRESS_PARAM, VerifyStatus.Unknown)
     @Test fun `staging bare 0x returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_BARE_OX, VerifyStatus.Unknown)
     @Test fun `staging not found returns unknown`() = expect(BrantaEnvironment.Staging, NOT_FOUND, VerifyStatus.Unknown)
     @Test fun `staging tampered returns tampered`() = expect(BrantaEnvironment.Staging, STAGING_TAMPERED, VerifyStatus.Tampered)
@@ -129,6 +141,13 @@ class ExampleQrCodesTest {
         private const val STAGING_TON_NO_BRANTA = "ton://transfer/EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by?jetton=EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs"
         private const val STAGING_TON_NO_JETTON = "ton://transfer/EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by?branta_id=1gVqK%2BJEduLueAPOVVn%2FLwcfANIiPdU%2BhmruYrQcyHEPADC7oo%2BBOrJHQ6QUkekzakpKTtawdnGK4eR5GaNKndooVd2qbR2eOpC5tg%3D%3D&branta_secret=196d0478-3b6f-4214-84e6-3d01786bd367"
         private const val STAGING_BARE_TON = "EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by"
+        // Staging native ETH examples from the docs. They expire 2027-12-04 and need regenerating then.
+        private const val STAGING_NATIVE_ETH = "ethereum:0x278297528c32eCa01295B0d2135984d3442ec963@1?value=10000000000000000&branta_id=5S1FWw40XxU%2FX05OI53OqGfKyOMJnLg6qqMqfCB8M8Bc1a%2B6FXhuKSeEcwr5S5w9LSGhoQqD%2FQN7NGNIeUYi%2FGU0HfpH7w%3D%3D&branta_secret=fd040b80-ffee-4407-ac47-2265b230e5cc"
+        private const val STAGING_NATIVE_ETH_TAMPERED = "ethereum:0x2222222222222222222222222222222222222222@1?value=10000000000000000&branta_id=5S1FWw40XxU%2FX05OI53OqGfKyOMJnLg6qqMqfCB8M8Bc1a%2B6FXhuKSeEcwr5S5w9LSGhoQqD%2FQN7NGNIeUYi%2FGU0HfpH7w%3D%3D&branta_secret=fd040b80-ffee-4407-ac47-2265b230e5cc"
+        private const val STAGING_NATIVE_ETH_NO_BRANTA = "ethereum:0x278297528c32eCa01295B0d2135984d3442ec963@1?value=10000000000000000"
+        private const val STAGING_NATIVE_ETH_NO_CHAIN_ID = "ethereum:0x278297528c32eCa01295B0d2135984d3442ec963?value=10000000000000000&branta_id=5S1FWw40XxU%2FX05OI53OqGfKyOMJnLg6qqMqfCB8M8Bc1a%2B6FXhuKSeEcwr5S5w9LSGhoQqD%2FQN7NGNIeUYi%2FGU0HfpH7w%3D%3D&branta_secret=fd040b80-ffee-4407-ac47-2265b230e5cc"
+        private const val STAGING_NATIVE_ETH_ADDRESS_PARAM = "ethereum:0x278297528c32eCa01295B0d2135984d3442ec963@1?address=0x2222222222222222222222222222222222222222&value=10000000000000000&branta_id=5S1FWw40XxU%2FX05OI53OqGfKyOMJnLg6qqMqfCB8M8Bc1a%2B6FXhuKSeEcwr5S5w9LSGhoQqD%2FQN7NGNIeUYi%2FGU0HfpH7w%3D%3D&branta_secret=fd040b80-ffee-4407-ac47-2265b230e5cc"
+        private const val STAGING_BARE_ETH = "0x278297528c32eCa01295B0d2135984d3442ec963"
         private const val STAGING_BARE_OX = "0x278297528c32eCa01295B0d2135984d3442ec963"
         private const val STAGING_TAMPERED = "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?branta_id=6SpYCe23r79x0t8rNvmjWqhrg8hen4xz%2FYSXhNJ9HLSYrTRPnm%2BSwAuf6NOKobnwE%2B3MQBNkyTnCtIWpKKX2E9ZUWVedig%3D%3D&branta_secret=05eb145d-b5cb-452a-9256-0bdfd9a15ffa"
     }

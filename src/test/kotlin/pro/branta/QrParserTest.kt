@@ -4,8 +4,17 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import pro.branta.enums.DestinationType
+import java.net.URI
 
 class QrParserTest {
     @Test
@@ -525,6 +534,147 @@ class QrParserTest {
         assertEquals("tron://[bad/transfer", parser.destination)
         assertTrue(parser.expectedSecretKeyTypes.isEmpty())
         assertNull(parser.onChainEncryptionText)
+    }
+
+    // ---- Native ETH
+
+    /** One row of `fixtures/native-eth-uris.json`, the vector list shared by every Branta SDK. */
+    private class EthVector(
+        val name: String,
+        val uri: String,
+        val bound: Boolean,
+        val address: String?,
+        val id: String?,
+        val secret: String?
+    )
+
+    private fun ethVectors(): List<EthVector> {
+        val stream = checkNotNull(QrParserTest::class.java.getResourceAsStream("/fixtures/native-eth-uris.json")) {
+            "fixtures/native-eth-uris.json is missing from the test resources"
+        }
+        val text = stream.use { it.readBytes().toString(Charsets.UTF_8) }
+        return Json.parseToJsonElement(text).jsonObject.getValue("vectors").jsonArray.map { element ->
+            val vector = element.jsonObject
+            EthVector(
+                name = vector.getValue("name").jsonPrimitive.content,
+                uri = vector.getValue("uri").jsonPrimitive.content,
+                bound = vector.getValue("bound").jsonPrimitive.boolean,
+                address = vector["address"]?.jsonPrimitive?.contentOrNull,
+                id = vector["id"]?.jsonPrimitive?.contentOrNull,
+                secret = vector["secret"]?.jsonPrimitive?.contentOrNull
+            )
+        }
+    }
+
+    private fun assertEthVector(vector: EthVector) {
+        val parser = QrParser(vector.uri)
+        val name = vector.name
+        if (vector.bound) {
+            assertEquals(1, parser.destinations.size, name)
+            val destination = parser.destinations.single()
+            assertEquals(vector.address, destination.value, name)
+            assertEquals(DestinationType.EthEthereum, destination.type, name)
+            assertTrue(destination.secretKey, name)
+            assertEquals(listOf(DestinationType.EthEthereum), parser.expectedSecretKeyTypes, name)
+            assertEquals(vector.id, parser.onChainEncryptionText, name)
+            assertEquals(vector.secret, parser.onChainEncryptionSecret, name)
+            assertFalse(parser.hasUnverifiableInstruction, name)
+        } else {
+            assertTrue(parser.expectedSecretKeyTypes.isEmpty(), name)
+            assertNull(parser.onChainEncryptionText, name)
+            assertNull(parser.onChainEncryptionSecret, name)
+            assertTrue(parser.destinations.none { it.secretKey }, name)
+            assertTrue(parser.destinations.none { it.type != null }, name)
+        }
+    }
+
+    @Test
+    fun `native eth fixture has every shared vector`() {
+        val vectors = ethVectors()
+        assertEquals(38, vectors.size)
+        assertEquals(10, vectors.count { it.bound })
+        assertEquals(28, vectors.count { !it.bound })
+        assertEquals(vectors.size, vectors.map { it.name }.toSet().size)
+    }
+
+    /** One named case per vector, so a failure names the vector. */
+    @TestFactory
+    fun `native eth vectors from the shared fixture`(): List<DynamicTest> =
+        ethVectors().map { vector ->
+            DynamicTest.dynamicTest("${if (vector.bound) "bound" else "not bound"}: ${vector.name}") {
+                assertEthVector(vector)
+            }
+        }
+
+    @Test
+    fun `native eth does not change token transfers`() {
+        val rail = DestinationType.EvmTokenRails.first()
+        val recipient = "0x278297528c32eCa01295B0d2135984d3442ec963"
+        val parser = QrParser(
+            "ethereum:${rail.contract}@${rail.chainId}/transfer?address=$recipient&uint256=1&branta_id=abc&branta_secret=sec"
+        )
+        assertEquals(recipient, parser.destination)
+        assertEquals(rail.type, parser.destinationType)
+        assertEquals(listOf(rail.type), parser.expectedSecretKeyTypes)
+        assertEquals("abc", parser.onChainEncryptionText)
+        assertEquals("sec", parser.onChainEncryptionSecret)
+    }
+
+    @Test
+    fun `a token uri for every evm rail never binds eth_ethereum`() {
+        for (rail in DestinationType.EvmTokenRails) {
+            val parser = QrParser(
+                "ethereum:${rail.contract}@${rail.chainId}/transfer?address=0x278297528c32eCa01295B0d2135984d3442ec963" +
+                    "&branta_id=abc&branta_secret=sec"
+            )
+            assertEquals(listOf(rail.type), parser.expectedSecretKeyTypes, rail.type.wire)
+            assertTrue(DestinationType.EthEthereum !in parser.expectedSecretKeyTypes, rail.type.wire)
+            assertTrue(parser.destinations.none { it.type == DestinationType.EthEthereum }, rail.type.wire)
+        }
+    }
+
+    @Test
+    fun `native eth reaches the raw shape check when java net URI rejects the text`() {
+        val recipient = "0x278297528c32eCa01295B0d2135984d3442ec963"
+        val tail = "branta_id=abc%2Bdef%3D&branta_secret=sec"
+
+        // Bound: a malformed escape or a space in an unrelated value does not hide the native shape.
+        val bound = listOf(
+            "ethereum:$recipient@1?value=%ZZ&$tail",
+            "ethereum:$recipient@1?label=My Shop&$tail",
+            // A key that does not decode is compared as written, so it is not the address key.
+            "ethereum:$recipient@1?%ZZaddress=1&$tail"
+        )
+        for (text in bound) {
+            assertTrue(runCatching { URI(text) }.isFailure, text)
+            val parser = QrParser(text)
+            assertEquals(recipient, parser.destination, text)
+            assertEquals(DestinationType.EthEthereum, parser.destinationType, text)
+            assertEquals(listOf(DestinationType.EthEthereum), parser.expectedSecretKeyTypes, text)
+            assertEquals("abc+def=", parser.onChainEncryptionText, text)
+            assertEquals("sec", parser.onChainEncryptionSecret, text)
+        }
+
+        // Not bound: the address key is still found, and no other shape is recovered through the gate.
+        val notBound = listOf(
+            "ethereum:$recipient@1?address=%ZZ&$tail",
+            "ethereum:$recipient@1?value=%ZZ&ADDRESS=$recipient&$tail",
+            "ethereum:$recipient@1?%61ddress=%ZZ&$tail",
+            "ethereum:$recipient@1/transfer?value=%ZZ&$tail",
+            "ethereum:$recipient@137?value=%ZZ&$tail",
+            "ethereum:0X${recipient.substring(2)}@1?value=%ZZ&$tail",
+            "ethereum:${DestinationType.EvmTokenRails.first().contract}@1/transfer?address=$recipient&value=%ZZ&$tail"
+        )
+        for (text in notBound) {
+            assertTrue(runCatching { URI(text) }.isFailure, text)
+            val parser = QrParser(text)
+            assertEquals(text, parser.destination, text)
+            assertNull(parser.destinationType, text)
+            assertTrue(parser.expectedSecretKeyTypes.isEmpty(), text)
+            assertNull(parser.onChainEncryptionText, text)
+            assertNull(parser.onChainEncryptionSecret, text)
+            assertTrue(parser.destinations.none { it.secretKey }, text)
+        }
     }
 
     private val tonMaster = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs"

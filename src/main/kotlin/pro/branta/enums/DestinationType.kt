@@ -18,7 +18,8 @@ enum class DestinationType(val wire: String) {
     UsdtBase("usdt_base"),
     UsdcBase("usdc_base"),
     UsdtArbitrum("usdt_arbitrum"),
-    UsdcArbitrum("usdc_arbitrum");
+    UsdcArbitrum("usdc_arbitrum"),
+    EthEthereum("eth_ethereum");
 
     /** An ERC-681 `ethereum:<contract>@<chainId>/transfer` rail. */
     internal data class EvmTokenRail(
@@ -108,7 +109,8 @@ enum class DestinationType(val wire: String) {
 
         /** Address rails `addPayment` encrypts with one UUID secret. */
         private val UuidSecretTypes: Set<DestinationType> =
-            setOf(BitcoinAddress) + EvmTokenRails.map { it.type } +
+            // EthEthereum is native ETH on mainnet. There is no token contract, so the chain id alone selects the type.
+            setOf(BitcoinAddress, EthEthereum) + EvmTokenRails.map { it.type } +
                 SolanaTokenRails.map { it.type } + TronTokenRails.map { it.type } +
                 TonTokenRails.map { it.type }
 
