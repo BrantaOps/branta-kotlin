@@ -32,7 +32,8 @@ class PublicApiTest {
         assertNull(DestinationType.fromWire("usdc_ton"))
         assertEquals("usdt_base", DestinationType.UsdtBase.wire)
         assertEquals("usdc_arbitrum", DestinationType.UsdcArbitrum.wire)
-        assertEquals(18, DestinationType.entries.size)
+        assertEquals("eth_ethereum", DestinationType.EthEthereum.wire)
+        assertEquals(19, DestinationType.entries.size)
 
         assertEquals(VerifyStatus.Match, VerifyStatus.Match)
         assertEquals("https://staging.guardrail.branta.pro", BrantaEnvironment.Staging.url)

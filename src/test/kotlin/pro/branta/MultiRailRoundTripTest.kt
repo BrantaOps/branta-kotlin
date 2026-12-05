@@ -230,6 +230,37 @@ class MultiRailRoundTripTest {
         assertEquals(VerifyStatus.Unknown, noJetton.status)
     }
 
+    /** Native ETH URI, `ethereum:<recipient>@1`, as a wallet would show it. */
+    private fun ethUri(recipient: String, encrypted: String, secret: String): String =
+        "ethereum:$recipient@1?value=1000000000000000000" +
+            "&branta_id=${urlQueryEscape(encrypted)}&branta_secret=${urlQueryEscape(secret)}"
+
+    @Test
+    fun `native eth round trips through ethereum uri`() = runBlocking {
+        val svc = service()
+        val added = svc.addPayment(
+            PaymentBuilder().addDestination(ETH_RECIPIENT, DestinationType.EthEthereum).setTtl(180).build()
+        )
+        val encrypted = added.payment.destinations.single().value
+        assertEquals(DestinationType.EthEthereum, added.payment.destinations.single().type)
+        assertNotEquals(ETH_RECIPIENT, encrypted)
+
+        val match = svc.verify(ethUri(ETH_RECIPIENT, encrypted, added.secret))
+        assertEquals(VerifyStatus.Match, match.status)
+        assertEquals(listOf(DestinationType.EthEthereum), match.matchedDestinations.map { it.type })
+        assertEquals(ETH_RECIPIENT, match.matchedDestinations.single().value)
+
+        val folded = svc.verify(ethUri(ETH_RECIPIENT.lowercase(), encrypted, added.secret))
+        assertEquals(VerifyStatus.Match, folded.status)
+
+        val tampered = svc.verify(ethUri(ETH_SWAPPED, encrypted, added.secret))
+        assertEquals(VerifyStatus.Tampered, tampered.status)
+
+        assertEquals(VerifyStatus.Unknown, svc.verify(ETH_RECIPIENT).status)
+        val noBranta = svc.verify("ethereum:$ETH_RECIPIENT@1?value=1000000000000000000")
+        assertEquals(VerifyStatus.Unknown, noBranta.status)
+    }
+
     @Test
     fun `an ethereum scan does not bind a polygon-only payment`() = runBlocking {
         val address = depositFor(DestinationType.UsdtPolygon)
@@ -283,6 +314,8 @@ class MultiRailRoundTripTest {
         private const val TON_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs"
         private const val TON_RECIPIENT = "EQDtFpEwcFAEcRe5mLVh2N6C0y-_tur3BYOM93pEZPw390by"
         private const val TON_SWAPPED = "UQDYzZmfsrGzhObKJUw4gzdeIxEai3jAFbiGKGwxvxHinf4K"
+        private const val ETH_RECIPIENT = "0x278297528c32eCa01295B0d2135984d3442ec963"
+        private const val ETH_SWAPPED = "0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B"
         private const val BITCOIN_SWAPPED = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
         private const val USDC_SOLANA_RECIPIENT = "H7yyW3Sf7DMRwpovc3DaAsJrkrZ7qxthwdxi45V1EgvA"
         private const val USDT_SOLANA_RECIPIENT = "DcMXDhhFJnoutz8oisA9XKUZRAarDVDqtpGjAcjxcQYL"

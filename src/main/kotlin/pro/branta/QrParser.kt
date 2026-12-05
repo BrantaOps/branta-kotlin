@@ -5,7 +5,7 @@ import java.net.URI
 
 internal data class QrDestination(
     val value: String,
-    /** Rail this value belongs to. Set for bitcoin, ERC-681, Solana Pay, `tron:`, and `ton://transfer` transfers. */
+    /** Rail this value belongs to. Set for bitcoin, native ETH, ERC-681, Solana Pay, `tron:`, and `ton://transfer` transfers. */
     val type: DestinationType? = null,
     /** Visible address that participates in the secret-key swap check. */
     val secretKey: Boolean = false
@@ -104,6 +104,65 @@ private fun parseErc681(text: String): Erc681Transfer? {
     return Erc681Transfer(type, address)
 }
 
+/**
+ * The raw text split once, the same way in every Branta SDK: after the first `:`, cut at the first `#`, then split
+ * at the first `?`. Nothing is decoded or normalized, so the shape checks do not depend on a URL library.
+ */
+private data class RawUri(val path: String, val query: String)
+
+private fun splitRaw(text: String): RawUri {
+    val afterScheme = text.substring(text.indexOf(':') + 1)
+    val hash = afterScheme.indexOf('#')
+    val beforeFragment = if (hash == -1) afterScheme else afterScheme.substring(0, hash)
+    val question = beforeFragment.indexOf('?')
+    return if (question == -1) RawUri(beforeFragment, "")
+    else RawUri(beforeFragment.substring(0, question), beforeFragment.substring(question + 1))
+}
+
+/** True when a raw query has `key`, in any letter case, with any value, even empty or malformed. */
+private fun hasQueryKey(query: String, key: String): Boolean =
+    query.split('&').any { part ->
+        val rawKey = part.substringBefore('=')
+        // A key that does not decode is compared as written.
+        val decoded = try {
+            decodeUriComponent(rawKey)
+        } catch (_: IllegalArgumentException) {
+            rawKey
+        }
+        decoded.lowercase() == key
+    }
+
+private const val NATIVE_ETH_PATH_LENGTH = 44
+
+/** Native ETH path: a lowercase `0x`, 40 hex digits in any case, and exactly `@1`. `0X` is not bound. */
+private fun isNativeEthPath(path: String): Boolean =
+    path.length == NATIVE_ETH_PATH_LENGTH && path.startsWith("0x") && path.endsWith("@1") &&
+        path.substring(2, 42).all(::isAsciiHex)
+
+/**
+ * Native ETH, `ethereum:<recipient>@1`. The chain id is part of the type, and there is no contract or function.
+ * The shape is checked on the raw text, not on `java.net.URI` parts: the path must be exactly `<0x address>@1`, so a
+ * function (`/transfer`), a leading slash, `;` parameters, an ENS name, a percent-encoded character, and any other
+ * chain are not bound. An `address` query key is not bound either. The recipient is the path, and a wallet might read
+ * that key as the recipient.
+ */
+private fun parseNativeEth(path: String, query: String): RecipientTransfer? {
+    if (hasQueryKey(query, "address")) return null
+    return RecipientTransfer(DestinationType.EthEthereum, path.substring(0, 42))
+}
+
+/**
+ * `ethereum:` is either a native transfer or an ERC-681 token transfer. The two are told apart by the raw path:
+ * a path of exactly `<0x address>@1` is native and is decided there, native or not bound, and never reaches the token
+ * parser. [tokenParserAllowed] is false when `java.net.URI` rejected the text, which keeps token transfers as before.
+ */
+private fun parseEthereum(text: String, tokenParserAllowed: Boolean): RecipientTransfer? {
+    val raw = splitRaw(text)
+    if (isNativeEthPath(raw.path)) return parseNativeEth(raw.path, raw.query)
+    if (!tokenParserAllowed) return null
+    return parseErc681(text)?.let { RecipientTransfer(it.type, it.address) }
+}
+
 /** Text of a `solana:` or `tron:` URI between the scheme and the first `?` or `#`, taken raw. */
 private fun rawSchemePath(text: String): String {
     var path = text.substring(text.indexOf(':') + 1)
@@ -164,11 +223,9 @@ private fun isBase64UrlChar(c: Char): Boolean =
  */
 private fun parseTon(text: String): RecipientTransfer? {
     // `transfer` is the host and the recipient is the whole path. Any other shape is not the documented one.
-    val afterScheme = text.substring(text.indexOf(':') + 1)
-    if (!afterScheme.startsWith(TON_TRANSFER_PREFIX)) return null
-    var recipient = afterScheme.substring(TON_TRANSFER_PREFIX.length)
-    val cut = recipient.indexOfFirst { it == '?' || it == '#' }
-    if (cut != -1) recipient = recipient.substring(0, cut)
+    val path = splitRaw(text).path
+    if (!path.startsWith(TON_TRANSFER_PREFIX)) return null
+    val recipient = path.substring(TON_TRANSFER_PREFIX.length)
     if (recipient.length != TON_ADDRESS_LENGTH || !recipient.all(::isBase64UrlChar)) return null
     val master = parseQueryString(queryFromText(text))["jetton"] ?: return null
     val type = DestinationType.tonTokenType(master) ?: return null
@@ -184,6 +241,7 @@ internal class QrParser(qrText: String) {
     var onChainEncryptionSecret: String? = null
     /**
      * Destination types this scan may decrypt.
+     * Native ETH, `ethereum:<address>@1`, sets `EthEthereum`.
      * ERC-681 sets one type from the chain id and token contract.
      * Solana Pay sets one type from the `spl-token` mint.
      * `tron:` sets one type from the `token` contract.
@@ -199,11 +257,15 @@ internal class QrParser(qrText: String) {
     init {
         val text = normalizeQrText(qrText)
         val uri = runCatching { URI(text) }.getOrNull()
+        // `java.net.URI` is strict, so it rejects text a lenient URL parser accepts (a malformed percent escape or a space
+        // in an unrelated query value). The native ETH shape check reads the raw text, so a native URI must still reach
+        // it. Only an `ethereum:` scheme is recovered this way, and the token parser stays behind the `URI` gate.
         val scheme = uri?.scheme?.lowercase()
-        if (uri == null || scheme == null) {
+            ?: if (text.startsWith("ethereum:", ignoreCase = true)) "ethereum" else null
+        if (scheme == null) {
             destinations.add(QrDestination(text, detectDestinationType(text)))
         } else if (scheme == "ethereum") {
-            val transfer = parseErc681(text)
+            val transfer = parseEthereum(text, tokenParserAllowed = uri != null)
             if (transfer == null) {
                 destinations.add(QrDestination(text, null))
             } else {

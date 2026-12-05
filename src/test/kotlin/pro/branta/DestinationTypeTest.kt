@@ -28,7 +28,8 @@ class DestinationTypeTest {
         assertEquals("usdc_base", DestinationType.UsdcBase.wire)
         assertEquals("usdt_arbitrum", DestinationType.UsdtArbitrum.wire)
         assertEquals("usdc_arbitrum", DestinationType.UsdcArbitrum.wire)
-        assertEquals(18, DestinationType.entries.size)
+        assertEquals("eth_ethereum", DestinationType.EthEthereum.wire)
+        assertEquals(19, DestinationType.entries.size)
         assertNull(DestinationType.fromWire("usdc_ton"))
     }
 
@@ -129,8 +130,19 @@ class DestinationTypeTest {
     }
 
     @Test
-    fun `secret key helper covers bitcoin, evm, solana, tron and ton rails`() {
+    fun `eth_ethereum is native and not a token rail`() {
+        assertEquals(DestinationType.EthEthereum, DestinationType.fromWire("eth_ethereum"))
+        assertTrue(DestinationType.isSecretKeyAddress(DestinationType.EthEthereum))
+        assertTrue(DestinationType.EvmTokenRails.none { it.type == DestinationType.EthEthereum })
+        assertFalse(DestinationType.isSolanaType(DestinationType.EthEthereum))
+        assertFalse(DestinationType.isTronType(DestinationType.EthEthereum))
+        assertFalse(DestinationType.isTonType(DestinationType.EthEthereum))
+    }
+
+    @Test
+    fun `secret key helper covers bitcoin, native eth, evm, solana, tron and ton rails`() {
         assertTrue(DestinationType.isSecretKeyAddress(DestinationType.BitcoinAddress))
+        assertTrue(DestinationType.isSecretKeyAddress(DestinationType.EthEthereum))
         DestinationType.EvmTokenRails.forEach {
             assertTrue(DestinationType.isSecretKeyAddress(it.type), it.type.wire)
         }

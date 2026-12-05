@@ -1213,6 +1213,179 @@ class BrantaServiceTest {
         assertTrue(client.lookups.isEmpty())
     }
 
+    // ---- Native ETH
+
+    /** Native ETH URI, `ethereum:<recipient>@1`, as a wallet would show it. */
+    private fun ethUri(
+        recipient: String,
+        encrypted: String,
+        secretParam: String = secret,
+        extra: String = "value=1000000000000000000&",
+        chain: String = "@1"
+    ): String =
+        "ethereum:$recipient$chain?" + extra +
+            "branta_id=${encodeUriComponent(encrypted)}&branta_secret=${encodeUriComponent(secretParam)}"
+
+    @Test
+    fun `native eth uri matches and returns eth_ethereum`() = runTest {
+        val cipher = cipherOf(ethAddr)
+        val client = clientWith(DestinationType.EthEthereum to cipher)
+        val result = service(client).verify(ethUri(ethAddr, cipher))
+        assertEquals(VerifyStatus.Match, result.status)
+        assertEquals(listOf(cipher), client.lookups)
+        assertEquals(listOf(DestinationType.EthEthereum), result.matchedDestinations.map { it.type })
+        assertEquals(listOf(ethAddr), result.matchedDestinations.map { it.value })
+        assertFalse(result.payments.single().destinations.single().isEncrypted)
+        // The lookup sends the ciphertext id only. The address and the secret never reach the client.
+        val sent = client.lookups.joinToString("|").lowercase()
+        assertFalse(sent.contains(ethAddr.lowercase()))
+        assertFalse(sent.contains(secret.lowercase()))
+    }
+
+    @Test
+    fun `native eth value, gas, gasLimit, gasPrice and uint256 are not part of the match`() = runTest {
+        val cipher = cipherOf(ethAddr)
+        for (extra in listOf("", "value=999999&", "gas=21000&", "gasLimit=1&", "gasPrice=1&", "uint256=1&")) {
+            val result = service(clientWith(DestinationType.EthEthereum to cipher))
+                .verify(ethUri(ethAddr, cipher, extra = extra))
+            assertEquals(VerifyStatus.Match, result.status, extra)
+        }
+    }
+
+    @Test
+    fun `native eth recipient differing only by case is a match`() = runTest {
+        val cipher = cipherOf(ethAddr)
+        for (recipient in listOf(ethAddr.lowercase(), "0x" + ethAddr.substring(2).uppercase())) {
+            val result = service(clientWith(DestinationType.EthEthereum to cipher))
+                .verify(ethUri(recipient, cipher))
+            assertEquals(VerifyStatus.Match, result.status, recipient)
+        }
+    }
+
+    @Test
+    fun `native eth swapped recipient is tampered`() = runTest {
+        val cipher = cipherOf(ethAddr)
+        val result = service(clientWith(DestinationType.EthEthereum to cipher)).verify(ethUri(swappedEthAddr, cipher))
+        assertEquals(VerifyStatus.Tampered, result.status)
+        assertTrue(result.matchedDestinations.isEmpty())
+    }
+
+    @Test
+    fun `native eth scheme and keys are case-insensitive`() = runTest {
+        val cipher = cipherOf(ethAddr)
+        val client = clientWith(DestinationType.EthEthereum to cipher)
+        val result = service(client).verify(
+            "ETHEREUM:$ethAddr@1?VALUE=1&Branta_Id=${encodeUriComponent(cipher)}&BRANTA_SECRET=$secret"
+        )
+        assertEquals(VerifyStatus.Match, result.status)
+        assertEquals(listOf(cipher), client.lookups)
+    }
+
+    @Test
+    fun `a native eth scan decrypts only the native rail`() = runTest {
+        val ethCipher = cipherOf(ethAddr)
+        val tokenCipher = cipherOf(usdtEthereumAddr)
+        val result = service(
+            clientWith(DestinationType.EthEthereum to ethCipher, DestinationType.UsdtEthereum to tokenCipher)
+        ).verify(ethUri(ethAddr, ethCipher))
+        assertEquals(VerifyStatus.Match, result.status)
+        assertFalse(result.payments.single().destinations[0].isEncrypted)
+        assertTrue(result.payments.single().destinations[1].isEncrypted)
+        assertEquals(listOf(DestinationType.EthEthereum), result.matchedDestinations.map { it.type })
+    }
+
+    @Test
+    fun `a native eth scan leaves a sibling bitcoin rail encrypted`() = runTest {
+        val btcCipher = cipherOf(address)
+        val ethCipher = cipherOf(ethAddr)
+        val result = service(
+            clientWith(DestinationType.BitcoinAddress to btcCipher, DestinationType.EthEthereum to ethCipher)
+        ).verify(ethUri(ethAddr, ethCipher))
+        assertEquals(VerifyStatus.Match, result.status)
+        assertTrue(result.payments.single().destinations[0].isEncrypted)
+        assertFalse(result.payments.single().destinations[1].isEncrypted)
+    }
+
+    @Test
+    fun `a native eth scan against a payment with only another rail is unknown`() = runTest {
+        val tokenCipher = cipherOf(usdtEthereumAddr)
+        val result = service(clientWith(DestinationType.UsdtEthereum to tokenCipher))
+            .verify(ethUri(ethAddr, tokenCipher))
+        assertEquals(VerifyStatus.Unknown, result.status)
+        assertTrue(result.matchedDestinations.isEmpty())
+    }
+
+    @Test
+    fun `a token scan does not match a native eth only payment`() = runTest {
+        val cipher = cipherOf(ethAddr)
+        val result = service(clientWith(DestinationType.EthEthereum to cipher))
+            .verify(transferUri(DestinationType.UsdtEthereum, usdtEthereumAddr, cipher))
+        assertEquals(VerifyStatus.Unknown, result.status)
+        assertTrue(result.matchedDestinations.isEmpty())
+    }
+
+    @Test
+    fun `native eth forms that do not bind are unknown without a lookup`() = runTest {
+        val client = FakeClient()
+        val forms = listOf(
+            // No chain id, another chain, or a chain id that is not exactly 1.
+            ethUri(ethAddr, "enc", chain = ""),
+            ethUri(ethAddr, "enc", chain = "@137"),
+            ethUri(ethAddr, "enc", chain = "@01"),
+            ethUri(ethAddr, "enc", chain = "@+1"),
+            // A function, or any other path segment.
+            ethUri(ethAddr, "enc", chain = "@1/transfer"),
+            ethUri(ethAddr, "enc", chain = "@1/"),
+            ethUri(ethAddr, "enc", chain = "@1;foo=bar"),
+            // An address key, which a wallet might read as the recipient.
+            ethUri(ethAddr, "enc", extra = "address=$swappedEthAddr&"),
+            ethUri(ethAddr, "enc", extra = "ADDRESS=$swappedEthAddr&"),
+            ethUri(ethAddr, "enc", extra = "%61ddress=$swappedEthAddr&"),
+            ethUri(ethAddr, "enc", extra = "address=%ZZ&"),
+            // ENS, the pay- form, and recipient shapes that are not a lowercase 0x plus 40 hex digits.
+            ethUri("vitalik.eth", "enc"),
+            ethUri("pay-$ethAddr", "enc"),
+            ethUri("0X" + ethAddr.substring(2), "enc"),
+            ethUri(ethAddr.dropLast(1), "enc"),
+            ethUri("/$ethAddr", "enc")
+        )
+        for (form in forms) {
+            assertEquals(VerifyStatus.Unknown, service(client).verify(form).status, form)
+        }
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `native eth without branta params is unknown without a lookup`() = runTest {
+        val client = FakeClient()
+        val none = service(client).verify("ethereum:$ethAddr@1?value=1")
+        assertEquals(VerifyStatus.Unknown, none.status)
+        val partial = service(client).verify("ethereum:$ethAddr@1?value=1&branta_id=enc")
+        assertEquals(VerifyStatus.Unknown, partial.status)
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `a bare eth address is unknown without a lookup`() = runTest {
+        val client = FakeClient()
+        listOf(ethAddr, swappedEthAddr).forEach {
+            assertEquals(VerifyStatus.Unknown, service(client).verify(it).status, it)
+        }
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `native eth that java net URI rejects still reaches the raw shape check`() = runTest {
+        val cipher = cipherOf(ethAddr)
+        val client = clientWith(DestinationType.EthEthereum to cipher)
+        // A malformed escape in an unrelated key and a space in a value make java.net.URI throw.
+        val uri = ethUri(ethAddr, cipher, extra = "value=%ZZ&label=My Shop&")
+        assertTrue(runCatching { java.net.URI(uri) }.isFailure)
+        val result = service(client).verify(uri)
+        assertEquals(VerifyStatus.Match, result.status)
+        assertEquals(listOf(cipher), client.lookups)
+    }
+
     // ---- Forms that do not verify
 
     @Test
@@ -1293,6 +1466,7 @@ class BrantaServiceTest {
             usdtTonAddr to DestinationType.UsdtTon,
             usdtSolanaAddr to DestinationType.UsdtSolana,
             usdcSolanaAddr to DestinationType.UsdcSolana,
+            ethAddr to DestinationType.EthEthereum,
             address to DestinationType.BitcoinAddress
         )
         for ((addr, type) in rails) {
@@ -1306,6 +1480,22 @@ class BrantaServiceTest {
             assertEquals("rail-secret", result.secret)
             assertEquals(addr, AesEncryption.decrypt(posted.value, "rail-secret"))
         }
+    }
+
+    @Test
+    fun `addPayment encrypts native eth and the request body never carries the address`() = runTest {
+        val client = FakeClient()
+        val result = service(client, FixedSecret("eth-secret"))
+            .addPayment(PaymentBuilder().addDestination(ethAddr, DestinationType.EthEthereum).build())
+        val posted = client.posted!!.destinations.single()
+        assertEquals(DestinationType.EthEthereum, posted.type)
+        assertEquals("eth-secret", result.secret)
+        assertEquals(ethAddr, AesEncryption.decrypt(posted.value, "eth-secret"))
+        // The body carries the ciphertext and never the address, in any letter case.
+        val body = paymentToJson(client.posted!!).lowercase()
+        assertTrue(body.contains("eth_ethereum"))
+        assertFalse(body.contains(ethAddr.lowercase()))
+        assertFalse(body.contains(ethAddr.substring(2).lowercase()))
     }
 
     @Test
@@ -1338,5 +1528,7 @@ class BrantaServiceTest {
         private const val siblingUsdtAddr = "0x2222222222222222222222222222222222222222"
         private const val swappedPolygonAddr = "0x1111111111111111111111111111111111111111"
         private const val swappedEvmAddr = "0x3333333333333333333333333333333333333333"
+        private const val ethAddr = "0x71C7656EC7ab88b098defB751B7401B5f6d8976F"
+        private const val swappedEthAddr = "0x2546BcD3c84621e976D8185a91A922aE77ECEc30"
     }
 }
