@@ -14,6 +14,7 @@ class DestinationTypeTest {
         assertEquals("bolt11", DestinationType.Bolt11.wire)
         assertEquals("ark_address", DestinationType.ArkAddress.wire)
         assertEquals("silent_payment", DestinationType.SilentPayment.wire)
+        assertEquals("spark_invoice", DestinationType.SparkInvoice.wire)
         assertEquals("usdt_polygon", DestinationType.UsdtPolygon.wire)
         assertEquals("usdc_polygon", DestinationType.UsdcPolygon.wire)
         assertEquals("usdt_ethereum", DestinationType.UsdtEthereum.wire)
@@ -29,7 +30,7 @@ class DestinationTypeTest {
         assertEquals("usdt_arbitrum", DestinationType.UsdtArbitrum.wire)
         assertEquals("usdc_arbitrum", DestinationType.UsdcArbitrum.wire)
         assertEquals("eth_ethereum", DestinationType.EthEthereum.wire)
-        assertEquals(19, DestinationType.entries.size)
+        assertEquals(20, DestinationType.entries.size)
         assertNull(DestinationType.fromWire("usdc_ton"))
     }
 
@@ -158,6 +159,7 @@ class DestinationTypeTest {
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.ArkAddress))
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.SilentPayment))
         assertFalse(DestinationType.isSecretKeyAddress(DestinationType.Bolt11))
+        assertFalse(DestinationType.isSecretKeyAddress(DestinationType.SparkInvoice))
         assertEquals(DestinationType.UsdtTron, DestinationType.fromWire("usdt_tron"))
         assertEquals(DestinationType.UsdcArbitrum, DestinationType.fromWire("usdc_arbitrum"))
     }

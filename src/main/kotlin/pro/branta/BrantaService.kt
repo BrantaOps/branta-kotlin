@@ -291,7 +291,7 @@ class BrantaService internal constructor(
                 if (dek != null) destination.encryptedDek = AesEncryption.encrypt(dek, secret, deterministicNonce = false)
             } else {
                 val derivedType = destination.value.getDerivedKeyType()
-                    ?: throw BrantaPaymentException("destination type '${destination.type}' cannot be encrypted")
+                    ?: throw BrantaPaymentException("destination type '${destination.type?.wire}' cannot be encrypted")
                 val normalizedValue = destination.value.lowercase()
                 val key = normalizedValue.toNormalizedHash()
                 destination.value = AesEncryption.encrypt(normalizedValue, key, deterministicNonce = true)

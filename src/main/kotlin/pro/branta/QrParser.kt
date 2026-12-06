@@ -20,6 +20,7 @@ internal fun detectDestinationType(value: String): DestinationType? {
     if (value.isBolt11()) return DestinationType.Bolt11
     if (value.isArk()) return DestinationType.ArkAddress
     if (value.isSilentPayment()) return DestinationType.SilentPayment
+    if (value.isSparkInvoice()) return DestinationType.SparkInvoice
     val lower = value.lowercase()
     if (value.startsWith("1") || value.startsWith("3") ||
         lower.startsWith("bc1") || lower.startsWith("tb1") || lower.startsWith("bcrt1")

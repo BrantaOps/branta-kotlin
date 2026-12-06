@@ -17,11 +17,23 @@ internal fun String.isArk(): Boolean =
 internal fun String.isSilentPayment(): Boolean =
     startsWith("sp1", ignoreCase = true) || startsWith("tsp1", ignoreCase = true)
 
-/** bolt11, Ark, and silent payments encrypt with a key derived from the value. */
+// One of the five Spark network prefixes, then only Bech32 characters. Letter case is ignored. Checksum and signature
+// are the wallet's job, so they are not checked here.
+private val SparkInvoicePattern = Regex("^spark(?:rt|t|s|l)?1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$", RegexOption.IGNORE_CASE)
+
+// A Spark address is 68 to 70 characters and has no signature. The shortest signed invoice is well over 150.
+private const val SPARK_INVOICE_MIN_LENGTH = 101
+
+/** A signed Spark invoice (sats or a Spark token). A Spark address, which is only an identity key, is not one. */
+internal fun String.isSparkInvoice(): Boolean =
+    length >= SPARK_INVOICE_MIN_LENGTH && SparkInvoicePattern.matches(this)
+
+/** bolt11, Ark, silent payments, and Spark invoices encrypt with a key derived from the value. */
 internal fun String.getDerivedKeyType(): DestinationType? = when {
     isBolt11() -> DestinationType.Bolt11
     isArk() -> DestinationType.ArkAddress
     isSilentPayment() -> DestinationType.SilentPayment
+    isSparkInvoice() -> DestinationType.SparkInvoice
     else -> null
 }
 

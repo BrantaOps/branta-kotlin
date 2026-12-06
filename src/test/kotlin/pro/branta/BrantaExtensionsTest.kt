@@ -60,6 +60,38 @@ class BrantaExtensionsTest {
         assertEquals(DestinationType.SilentPayment, "sp1testaddress".getDerivedKeyType())
 
     @Test
+    fun `getDerivedKeyType returns SparkInvoice for a spark invoice`() {
+        val invoice = "spark1p" + "q".repeat(150)
+        assertEquals(DestinationType.SparkInvoice, invoice.getDerivedKeyType())
+        assertEquals(DestinationType.SparkInvoice, invoice.uppercase().getDerivedKeyType())
+    }
+
+    @Test
+    fun `getDerivedKeyType returns null for a spark address`() =
+        assertNull("spark1pgssyuuuhnrrdjswal5c3s3rafw9w3y5dd4cjy3duxlf7hjzkp0rqx6dj6mrhu".getDerivedKeyType())
+
+    @Test
+    fun `isSparkInvoice accepts all five network prefixes`() {
+        for (prefix in listOf("spark1", "sparkrt1", "sparkt1", "sparks1", "sparkl1")) {
+            assertTrue((prefix + "q".repeat(120)).isSparkInvoice(), prefix)
+        }
+    }
+
+    @Test
+    fun `isSparkInvoice needs more than 100 characters`() {
+        assertFalse(("spark1" + "q".repeat(94)).isSparkInvoice())
+        assertTrue(("spark1" + "q".repeat(95)).isSparkInvoice())
+    }
+
+    @Test
+    fun `isSparkInvoice rejects characters outside bech32 and unlisted prefixes`() {
+        assertFalse(("spark1" + "q".repeat(120) + "b").isSparkInvoice())
+        assertFalse(("sparkx1" + "q".repeat(120)).isSparkInvoice())
+        assertFalse(("spark" + "q".repeat(120)).isSparkInvoice())
+        assertFalse("".isSparkInvoice())
+    }
+
+    @Test
     fun `getDerivedKeyType returns null for bitcoin address`() =
         assertNull("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa".getDerivedKeyType())
 
