@@ -839,4 +839,90 @@ class QrParserTest {
         assertTrue(parser.destinations.first().secretKey)
         assertEquals(listOf(DestinationType.BitcoinAddress), parser.expectedSecretKeyTypes)
     }
+
+    // ---- Spark invoices
+
+    /** One row of `fixtures/spark-invoices.json`, the vector list shared by every Branta SDK. */
+    private class SparkParseVector(
+        val name: String,
+        val input: String,
+        val type: String?,
+        val value: String
+    )
+
+    private fun sparkParseVectors(): List<SparkParseVector> {
+        val stream = checkNotNull(QrParserTest::class.java.getResourceAsStream("/fixtures/spark-invoices.json")) {
+            "fixtures/spark-invoices.json is missing from the test resources"
+        }
+        val text = stream.use { it.readBytes().toString(Charsets.UTF_8) }
+        return Json.parseToJsonElement(text).jsonObject.getValue("parse").jsonArray.map { element ->
+            val vector = element.jsonObject
+            SparkParseVector(
+                name = vector.getValue("name").jsonPrimitive.content,
+                input = vector.getValue("input").jsonPrimitive.content,
+                type = vector["type"]?.jsonPrimitive?.contentOrNull,
+                value = vector.getValue("value").jsonPrimitive.content
+            )
+        }
+    }
+
+    private fun assertSparkParseVector(vector: SparkParseVector) {
+        val parser = QrParser(vector.input)
+        val name = vector.name
+        assertEquals(vector.value, parser.destination, name)
+        assertEquals(vector.type?.let { DestinationType.fromWire(it) }, parser.destinationType, name)
+        // A Spark invoice is looked up from the value. It carries no Branta params and no secret-key address.
+        assertTrue(parser.expectedSecretKeyTypes.isEmpty(), name)
+        assertFalse(parser.hasBrantaParams(), name)
+    }
+
+    @Test
+    fun `spark invoice fixture has every shared parse vector`() {
+        val vectors = sparkParseVectors()
+        assertEquals(22, vectors.size)
+        assertEquals(vectors.size, vectors.map { it.name }.toSet().size)
+    }
+
+    /** One named case per vector, so a failure names the vector. */
+    @TestFactory
+    fun `spark invoice parse vectors from the shared fixture`(): List<DynamicTest> =
+        sparkParseVectors().map { vector ->
+            DynamicTest.dynamicTest(vector.name) { assertSparkParseVector(vector) }
+        }
+
+    @Test
+    fun `a spark invoice in a bip21 param is typed by the value`() {
+        val invoice = "spark1" + "q".repeat(100)
+        val address = "bc1qmerchant"
+        for (param in listOf("lightning", "ark", "silent_payment", "sp")) {
+            val parser = QrParser("bitcoin:$address?$param=$invoice")
+            val spark = parser.destinations.single { it.value == invoice }
+            assertEquals(DestinationType.SparkInvoice, spark.type, param)
+            assertFalse(spark.secretKey, param)
+            assertFalse(parser.hasUnverifiableInstruction, param)
+        }
+    }
+
+    @Test
+    fun `lightning scheme spark invoice is the destination`() {
+        val invoice = "spark1" + "q".repeat(100)
+        val parser = QrParser("lightning:$invoice")
+        assertEquals(invoice, parser.destination)
+        assertFalse(parser.hasUnverifiableInstruction)
+        assertEquals(DestinationType.SparkInvoice, invoice.getDerivedKeyType())
+    }
+
+    @Test
+    fun `a spark param on a bitcoin uri is not bound`() {
+        val invoice = "spark1" + "q".repeat(100)
+        val withAddress = QrParser("bitcoin:bc1qmerchant?spark=$invoice&branta_id=abc&branta_secret=sec")
+        assertTrue(withAddress.destinations.none { it.value == invoice })
+        assertEquals("abc", withAddress.onChainEncryptionText)
+        assertEquals("sec", withAddress.onChainEncryptionSecret)
+        assertEquals(listOf(DestinationType.BitcoinAddress), withAddress.expectedSecretKeyTypes)
+
+        val onlySpark = QrParser("bitcoin:?spark=$invoice")
+        assertTrue(onlySpark.destinations.none { it.type == DestinationType.SparkInvoice })
+        assertFalse(onlySpark.hasBrantaParams())
+    }
 }

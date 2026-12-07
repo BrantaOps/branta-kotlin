@@ -36,6 +36,16 @@ class ExampleQrCodesTest {
     @Test fun `staging branta on-chain returns a match`() = expect(BrantaEnvironment.Staging, STAGING_BRANTA_ON_CHAIN, VerifyStatus.Match)
     @Test fun `staging ark returns a match`() = expect(BrantaEnvironment.Staging, STAGING_ARK, VerifyStatus.Match)
     @Test fun `staging silent payment returns a match`() = expect(BrantaEnvironment.Staging, STAGING_SILENT, VerifyStatus.Match)
+    // The docs example expires 2027-12-06. A Spark address is only an identity key, so it is never looked up.
+    @Test fun `staging spark invoice returns a match`() = runBlocking {
+        val result = service(BrantaEnvironment.Staging).verify(STAGING_SPARK_INVOICE)
+        assertEquals(VerifyStatus.Match, result.status)
+        assertEquals(listOf(DestinationType.SparkInvoice), result.matchedDestinations.map { it.type })
+        assertEquals(STAGING_SPARK_INVOICE, result.matchedDestinations.single().value)
+    }
+    @Test fun `staging uppercase spark invoice returns a match`() =
+        expect(BrantaEnvironment.Staging, STAGING_SPARK_INVOICE.uppercase(), VerifyStatus.Match)
+    @Test fun `staging spark address returns unknown`() = expect(BrantaEnvironment.Staging, STAGING_SPARK_ADDRESS, VerifyStatus.Unknown)
     @Test fun `staging branta unified returns a match`() = expect(BrantaEnvironment.Staging, STAGING_UNIFIED, VerifyStatus.Match)
     @Test fun `staging testnet returns a match`() = expect(BrantaEnvironment.Staging, STAGING_TESTNET, VerifyStatus.Match)
     @Test fun `staging usdt polygon returns a match`() = expect(BrantaEnvironment.Staging, STAGING_USDT_POLYGON, VerifyStatus.Match)
@@ -129,6 +139,8 @@ class ExampleQrCodesTest {
         private const val STAGING_BRANTA_ON_CHAIN = "bitcoin:bc1qgw3dzmhnyvcswc9r0v0z0ajtp8ulm4nuyeahwr?branta_id=6SpYCe23r79x0t8rNvmjWqhrg8hen4xz%2FYSXhNJ9HLSYrTRPnm%2BSwAuf6NOKobnwE%2B3MQBNkyTnCtIWpKKX2E9ZUWVedig%3D%3D&branta_secret=05eb145d-b5cb-452a-9256-0bdfd9a15ffa"
         private const val STAGING_ARK = "ark1qztwuhx7vpytv4dcfeqjsepx3kxstnarelmry2smrfdgt2dv87fas7gtqkk"
         private const val STAGING_SILENT = "sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv"
+        private const val STAGING_SPARK_INVOICE = "spark1pgssynwnuajy2r67vwxc9uur5zx5l6rnpx2k6mkk5nzdmxx35fve2u5gzf2ssqgjzqq6yjrrzlq8q54wj53nhqakktjz5r2ev4kxcmmhypmk7unvvssr5psgelzd9kqxrg5q5gpjqmynkf9y6x82r8g2ngsnyp9093l8ffk3d36ntnzax0k2ftg7egfqgqta0pqp5sqvrjekqrz3wket4dtskkx6dh6cqea7zmqhnej0yfn9ja0ak3cnh4cct87xns376p3ecu86tulkzd2yp5d25mmwvvzk44m790nrkfvpvwrd8jv"
+        private const val STAGING_SPARK_ADDRESS = "spark1pgssyuuuhnrrdjswal5c3s3rafw9w3y5dd4cjy3duxlf7hjzkp0rqx6dj6mrhu"
         private const val STAGING_UNIFIED = "bitcoin:bc1q6745z6cy3u0k9nprurh3x804c4r7u3u8vxca2n?lightning=lnbc10u1p4w23tzpp5s6jc8gvun27un7g7q9kmh2vak78r83766heesd9fepa5s56hrpsqdqhgfexzmn5vys8xarpva5kuecxq97zvuqsp5gt4k9wwdgf85g066a05zrnlkh3jc2ng3mh9mw6yw7z03l4kmqzys9qypsqqcqpf7pk6xjfksy8sqhv24es2qgtp0e88wvt2gdv2zceealhjwh0memhzktgnfhdvzc9a6kt74w5jf5c8v9t20k38snawrgngr0sjw9a58fqqn9lwtq&branta_id=NxkrlFgIvGg6f8YZmFAf8qTUza8nXfn%2Bb9H3W7czFAo5Lp4cSpgRSmJgx7P9vaOYu7lkP6XXKvTshQfkXxxRrxJ%2BE7zdpA%3D%3D&branta_secret=6acf2637-511a-4b89-ba2c-f5914d7e669c"
         private const val STAGING_TESTNET = "bitcoin:tb1qshra2mlujc9wfscvn4d8aqpyqgxzl55853xg7s?branta_id=fa05KT1L6zIAYx2sHcImF3R5RilwMAXAvx%2F5u2YVBIdvnp30drV7bszFzvpdoA%2FeluN0PXbsxcsD38twzw4%2BL8MFoHxkGQ%3D%3D&branta_secret=0621110e-1ad6-483d-80b6-78697c9f6896"
         private const val STAGING_USDT_POLYGON = "ethereum:0xc2132d05d31c914a87c6611c10748aeb04b58e8f@137/transfer?address=0x278297528c32eCa01295B0d2135984d3442ec963&uint256=50000000&branta_id=4WYE9J4TjNitdX7AL%2Fw7frpYdKGwSKHCS5zpFXl%2FlQGwpsQi4%2Fgv5MxgujPFzYMbIKqg2rtyYGpzJCllEA6Qudbi7lLkiA%3D%3D&branta_secret=c0fab1ee-1526-4efa-b991-9ee138a44cd2"

@@ -15,6 +15,7 @@ import pro.branta.enums.DestinationType
 import pro.branta.enums.VerifyStatus
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.UUID
 import java.util.stream.Stream
 
 /** Live staging addPayment → verify for every rail. Skipped unless BRANTA_RUN_INTEGRATION=1 and BRANTA_API_KEY is set. */
@@ -259,6 +260,33 @@ class MultiRailRoundTripTest {
         assertEquals(VerifyStatus.Unknown, svc.verify(ETH_RECIPIENT).status)
         val noBranta = svc.verify("ethereum:$ETH_RECIPIENT@1?value=1000000000000000000")
         assertEquals(VerifyStatus.Unknown, noBranta.status)
+    }
+
+    @Test
+    fun `spark invoice round trip`() = runBlocking {
+        val invoice = sparkInvoice()
+        val other = sparkInvoice()
+        val svc = service()
+        val added = svc.addPayment(
+            PaymentBuilder().addDestination(invoice, DestinationType.SparkInvoice).setTtl(180).build()
+        )
+        val encrypted = added.payment.destinations.single().value
+        assertEquals(DestinationType.SparkInvoice, added.payment.destinations.single().type)
+        assertNotEquals(invoice, encrypted)
+
+        val match = svc.verify(invoice)
+        assertEquals(VerifyStatus.Match, match.status)
+        assertEquals(listOf(DestinationType.SparkInvoice), match.matchedDestinations.map { it.type })
+        assertEquals(invoice, match.matchedDestinations.single().value.lowercase())
+
+        // A different invoice is a different derived lookup, so it is unknown.
+        assertEquals(VerifyStatus.Unknown, svc.verify(other).status)
+    }
+
+    /** Long enough to be an invoice, with only Bech32 characters. `b` and `1` are not in the set. */
+    private fun sparkInvoice(): String {
+        val suffix = UUID.randomUUID().toString().replace("-", "").replace('1', 'q').replace('b', 'q')
+        return "spark1" + "q".repeat(100) + suffix
     }
 
     @Test
