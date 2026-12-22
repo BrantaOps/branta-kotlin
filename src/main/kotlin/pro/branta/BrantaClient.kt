@@ -9,11 +9,13 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import pro.branta.exceptions.BrantaPaymentException
+import pro.branta.exceptions.BrantaPaymentReason
 import pro.branta.exceptions.IncompleteException
 import pro.branta.models.Payment
-import pro.branta.models.effectiveBrand
 import java.io.IOException
 import java.net.URI
+import java.time.Duration
+import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.resume
@@ -25,12 +27,34 @@ internal interface BrantaClient {
     suspend fun isApiKeyValid(options: BrantaApiOptions? = null): Boolean
 }
 
-internal fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
-    .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-    .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-    .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-    .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-    .build()
+/** Wall-clock limit for each HTTP call when no timeout is set. */
+internal val DEFAULT_TIMEOUT: Duration = Duration.ofSeconds(30)
+
+/** [timeout] when it is positive, otherwise [DEFAULT_TIMEOUT]. A bad value is not an error. */
+internal fun effectiveTimeout(timeout: Duration?): Duration =
+    if (timeout != null && !timeout.isNegative && !timeout.isZero) timeout else DEFAULT_TIMEOUT
+
+// OkHttp reads 0 ms as "no timeout" and rejects more than Int.MAX_VALUE ms, so round a sub-millisecond value up to 1 ms
+// and cap a huge one.
+private fun Duration.toTimeoutMillis(): Long = toMillis().coerceIn(1L, Int.MAX_VALUE.toLong())
+
+private fun OkHttpClient.Builder.withTimeout(timeout: Duration): OkHttpClient.Builder {
+    val millis = timeout.toTimeoutMillis()
+    return callTimeout(millis, TimeUnit.MILLISECONDS)
+        .connectTimeout(millis, TimeUnit.MILLISECONDS)
+        .readTimeout(millis, TimeUnit.MILLISECONDS)
+        .writeTimeout(millis, TimeUnit.MILLISECONDS)
+}
+
+internal fun defaultHttpClient(timeout: Duration? = null): OkHttpClient =
+    OkHttpClient.Builder().withTimeout(effectiveTimeout(timeout)).build()
+
+/** The client a service uses: [httpClient] as given, with a positive [timeout] applied to it, else the default client. */
+internal fun resolveHttpClient(httpClient: OkHttpClient?, timeout: Duration?): OkHttpClient {
+    if (httpClient == null) return defaultHttpClient(timeout)
+    if (timeout == null || timeout.isNegative || timeout.isZero) return httpClient
+    return httpClient.newBuilder().withTimeout(timeout).build()
+}
 
 internal class HttpBrantaClient(
     private val defaultOptions: BrantaApiOptions? = null,
@@ -74,11 +98,15 @@ internal class HttpBrantaClient(
 
     override suspend fun postPayment(payment: Payment, options: BrantaApiOptions?): Payment? {
         val baseUrl = defaultOptions.environmentUrl(options)
+        val apiKey = requireApiKey(options)
+        defaultOptions.wrongEnvironmentMessage(apiKey, options)?.let {
+            throw BrantaPaymentException(it, BrantaPaymentReason.ApiKeyWrongEnvironment)
+        }
         val body = paymentToJson(payment)
         val requestBuilder = Request.Builder()
             .url("$baseUrl/v2/payments")
             .post(body.toRequestBody("application/json".toMediaType()))
-            .header("Authorization", "Bearer ${requireApiKey(options)}")
+            .header("Authorization", "Bearer $apiKey")
             .header("X-Branta-SDK", "kotlin/$SDK_VERSION")
         applyHmacHeaders(requestBuilder, baseUrl, body, options)
 
@@ -93,10 +121,13 @@ internal class HttpBrantaClient(
 
     override suspend fun isApiKeyValid(options: BrantaApiOptions?): Boolean {
         val baseUrl = defaultOptions.environmentUrl(options)
+        val apiKey = requireApiKey(options)
+        // A key issued for another environment is not valid here. Skip the request.
+        if (defaultOptions.wrongEnvironmentMessage(apiKey, options) != null) return false
         val request = Request.Builder()
             .url("$baseUrl/v2/api-keys/health-check")
             .get()
-            .header("Authorization", "Bearer ${requireApiKey(options)}")
+            .header("Authorization", "Bearer $apiKey")
             .build()
         val response = httpClient.newCall(request).await()
         response.use { return it.isSuccessful }
@@ -136,9 +167,8 @@ internal class HttpBrantaClient(
             check(payment.platformLogoLightUrl, "platformLogoLightUrl")
             check(payment.parentPlatform?.logoUrl, "parentPlatform.logoUrl")
             check(payment.parentPlatform?.logoLightUrl, "parentPlatform.logoLightUrl")
-            val brand = payment.effectiveBrand()
-            check(brand?.logoUrl, "brand.logoUrl")
-            check(brand?.logoLightUrl, "brand.logoLightUrl")
+            check(payment.brand?.logoUrl, "brand.logoUrl")
+            check(payment.brand?.logoLightUrl, "brand.logoLightUrl")
         }
     }
 

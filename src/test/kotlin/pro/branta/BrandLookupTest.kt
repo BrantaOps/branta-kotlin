@@ -78,7 +78,6 @@ class BrandLookupTest {
 
         // A lookup carries the brand as the platform, never as a separate brand.
         assertNull(payment.brand)
-        assertNull(payment.childPlatform)
         assertEquals("bc1qgw3dzmhnyvcswc9r0v0z0ajtp8ulm4nuyeahwr", result.matchedDestinations.single().value)
     }
 

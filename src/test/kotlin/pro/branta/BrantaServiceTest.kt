@@ -331,8 +331,6 @@ class BrantaServiceTest {
         assertNull(payment.ttl)
         assertNull(payment.parentPlatform)
         assertNull(payment.brand)
-        @Suppress("DEPRECATION")
-        assertNull(payment.childPlatform)
     }
 
     @Test

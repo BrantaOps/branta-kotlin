@@ -15,7 +15,7 @@ Use the latest version from Maven Central.
 
 ```kotlin
 dependencies {
-    implementation("pro.branta:branta:<version>")
+    implementation("pro.branta:branta:5.0.0")
 }
 ```
 
@@ -71,6 +71,41 @@ val payment = PaymentBuilder()
     .setBrand("Acme Coffee", logoUrl = "https://…/logo.png", logoLightUrl = "https://…/logo-light.png")
     .build()
 ```
+
+### API key and environment
+
+A key starts with the environment that issued it: `branta_live_` (Production), `branta_staging_` (Staging), `branta_dev_` (Localhost). If it does not match `environment`, `addPayment` throws before sending anything, and `isApiKeyValid` returns `false`.
+
+```kotlin
+try {
+    service.addPayment(payment)
+} catch (e: BrantaPaymentException) {
+    if (e.reason == BrantaPaymentReason.ApiKeyWrongEnvironment) {
+        // "This API key was issued for Production but the SDK is set to Staging. ..."
+    }
+}
+```
+
+A key with no prefix is not checked. An unset `environment` is staging.
+
+### Timeout
+
+Each HTTP call times out after 30 seconds. Set another limit with `timeout`:
+
+```kotlin
+val service = BrantaService(
+    environment = BrantaEnvironment.Production,
+    timeout = Duration.ofSeconds(10)
+)
+```
+
+Null, zero, or negative means 30 seconds. A lookup that times out is `incomplete`. A post that times out throws an `IOException`. It also applies to an `httpClient` you pass in, when it is positive.
+
+### Upgrading from 4.x
+
+- Use a key that matches the environment.
+- Replace `setChildPlatform` with `setBrand`, and `payment.childPlatform` with `payment.brand`.
+- Hosts are now `api.branta.pro` and `api.staging.branta.pro`. Set `environment` and do not hard-code a host.
 
 ### HMAC signing
 

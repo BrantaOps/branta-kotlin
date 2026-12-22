@@ -58,15 +58,21 @@ class BrantaClientTest {
     }
 
     @Test
-    fun `checks brand logo fields from brand and from the child_platform alias`() = runTest {
-        for (key in listOf("brand", "child_platform")) {
-            val json = """[{"destinations": $destinations, "$key": {"name": "B", "logo_url": "$otherOrigin/b.png"}}]"""
-            val ex = assertFailsWith<BrantaPaymentException> { clientWithResponse(json).getPayments("value") }
-            assertTrue(ex.message!!.contains("brand.logoUrl"), key)
-            val light = """[{"destinations": $destinations, "$key": {"logo_light_url": "$otherOrigin/b.png"}}]"""
-            val exLight = assertFailsWith<BrantaPaymentException> { clientWithResponse(light).getPayments("value") }
-            assertTrue(exLight.message!!.contains("brand.logoLightUrl"), key)
-        }
+    fun `checks brand logo fields`() = runTest {
+        val json = """[{"destinations": $destinations, "brand": {"name": "B", "logo_url": "$otherOrigin/b.png"}}]"""
+        val ex = assertFailsWith<BrantaPaymentException> { clientWithResponse(json).getPayments("value") }
+        assertTrue(ex.message!!.contains("brand.logoUrl"))
+        val light = """[{"destinations": $destinations, "brand": {"logo_light_url": "$otherOrigin/b.png"}}]"""
+        val exLight = assertFailsWith<BrantaPaymentException> { clientWithResponse(light).getPayments("value") }
+        assertTrue(exLight.message!!.contains("brand.logoLightUrl"))
+    }
+
+    @Test
+    fun `a child_platform in a response is ignored, so its logo urls are not checked`() = runTest {
+        val json = """[{"destinations": $destinations, "child_platform": {"name": "C", "logo_url": "$otherOrigin/c.png"}}]"""
+        val payments = clientWithResponse(json).getPayments("value")
+        assertEquals(1, payments.size)
+        assertEquals(null, payments.single().brand)
     }
 
     @Test

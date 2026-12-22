@@ -37,7 +37,7 @@ class PublicApiTest {
         assertEquals(20, DestinationType.entries.size)
 
         assertEquals(VerifyStatus.Match, VerifyStatus.Match)
-        assertEquals("https://staging.guardrail.branta.pro", BrantaEnvironment.Staging.url)
+        assertEquals("https://api.staging.branta.pro", BrantaEnvironment.Staging.url)
 
         val options = BrantaApiOptions(environment = BrantaEnvironment.Localhost, apiKey = "k")
         assertEquals("k", options.apiKey)
@@ -59,22 +59,13 @@ class PublicApiTest {
     }
 
     @Test
-    @Suppress("DEPRECATION")
-    fun `brand is public and the child platform names are deprecated aliases`() {
+    fun `brand is public and the child platform names are gone`() {
         val payment = PaymentBuilder().setBrand("Acme", "https://l/a.png", "https://l/b.png").build()
         assertEquals(Platform("Acme", "https://l/a.png", "https://l/b.png"), payment.brand)
         assertNull(PaymentBuilder().setBrand("Acme").build().brand?.logoUrl)
 
-        val setter = PaymentBuilder::class.declaredFunctions.first { it.name == "setChildPlatform" }
-        assertEquals(KVisibility.PUBLIC, setter.visibility)
-        val deprecated = setter.findAnnotation<Deprecated>()!!
-        assertEquals(DeprecationLevel.WARNING, deprecated.level)
-        assertEquals("Use setBrand", deprecated.message)
-
-        val property = Payment::class.declaredMemberProperties.first { it.name == "childPlatform" }
-        val propertyDeprecated = property.findAnnotation<Deprecated>()!!
-        assertEquals(DeprecationLevel.WARNING, propertyDeprecated.level)
-        assertEquals("Use brand", propertyDeprecated.message)
+        assertTrue(PaymentBuilder::class.declaredFunctions.none { it.name == "setChildPlatform" })
+        assertTrue(Payment::class.declaredMemberProperties.none { it.name == "childPlatform" })
         assertEquals(KVisibility.PUBLIC, Payment::class.declaredMemberProperties.first { it.name == "brand" }.visibility)
         assertNull(Payment::class.declaredMemberProperties.first { it.name == "brand" }.findAnnotation<Deprecated>())
         assertNull(PaymentBuilder::class.declaredFunctions.first { it.name == "setBrand" }.findAnnotation<Deprecated>())
@@ -103,7 +94,7 @@ class PublicApiTest {
         val result = AddPaymentResult(
             payment = Payment(),
             secret = fragmentKey,
-            verifyUrl = "https://staging.guardrail.branta.pro/v2/verify/cipher#k-1=$fragmentKey"
+            verifyUrl = "https://api.staging.branta.pro/v2/verify/cipher#k-1=$fragmentKey"
         )
         val resultPrinted = result.toString()
         assertTrue(resultPrinted.contains("secret=***"))

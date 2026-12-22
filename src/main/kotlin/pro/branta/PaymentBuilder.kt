@@ -43,10 +43,5 @@ class PaymentBuilder {
         return this
     }
 
-    /** Deprecated old name for [setBrand]. */
-    @Deprecated("Use setBrand", ReplaceWith("setBrand(name, logoUrl, logoLightUrl)"))
-    fun setChildPlatform(name: String, logoUrl: String? = null, logoLightUrl: String? = null): PaymentBuilder =
-        setBrand(name, logoUrl, logoLightUrl)
-
     fun build(): Payment = payment
 }
