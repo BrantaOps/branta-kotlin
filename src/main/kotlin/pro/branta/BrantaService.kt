@@ -9,8 +9,8 @@ import pro.branta.exceptions.IncompleteException
 import pro.branta.models.AddPaymentResult
 import pro.branta.models.Destination
 import pro.branta.models.Payment
-import pro.branta.models.effectiveBrand
 import pro.branta.models.VerifyResult
+import java.time.Duration
 import java.util.UUID
 
 private class TamperedException : Exception()
@@ -27,17 +27,12 @@ private fun toVerifyResult(payments: List<Payment>, verifyUrl: String): VerifyRe
         matchedDestinations = matchedDestinationsFrom(payments)
     )
 
-// The copy carries the effective brand in both `brand` and the deprecated mirror, so an old-style
-// `childPlatform` is normalized without touching the caller's Payment.
-private fun copyPayment(payment: Payment): Payment {
-    val brand = payment.effectiveBrand()?.copy()
-    return payment.copy(
-        destinations = payment.destinations.map { it.copy() }.toMutableList(),
-        parentPlatform = payment.parentPlatform?.copy(),
-        childPlatform = brand?.copy(),
-        brand = brand
-    )
-}
+// The submitted copy leaves the caller's Payment unchanged.
+private fun copyPayment(payment: Payment): Payment = payment.copy(
+    destinations = payment.destinations.map { it.copy() }.toMutableList(),
+    parentPlatform = payment.parentPlatform?.copy(),
+    brand = payment.brand?.copy()
+)
 
 private val bech32Regex = Regex("^(bc|tb|bcrt)1", RegexOption.IGNORE_CASE)
 
@@ -73,12 +68,13 @@ class BrantaService internal constructor(
     constructor(
         environment: BrantaEnvironment,
         apiKey: String? = null,
-        httpClient: OkHttpClient? = null
+        httpClient: OkHttpClient? = null,
+        timeout: Duration? = null
     ) : this(
         BrantaApiOptions(environment = environment, apiKey = apiKey),
         HttpBrantaClient(
             BrantaApiOptions(environment = environment, apiKey = apiKey),
-            httpClient ?: defaultHttpClient()
+            resolveHttpClient(httpClient, timeout)
         ),
         UuidSecretGenerator()
     )
@@ -87,12 +83,13 @@ class BrantaService internal constructor(
         environment: BrantaEnvironment,
         apiKey: String? = null,
         hmacSecret: String?,
-        httpClient: OkHttpClient? = null
+        httpClient: OkHttpClient? = null,
+        timeout: Duration? = null
     ) : this(
         BrantaApiOptions(environment = environment, apiKey = apiKey, hmacSecret = hmacSecret),
         HttpBrantaClient(
             BrantaApiOptions(environment = environment, apiKey = apiKey, hmacSecret = hmacSecret),
-            httpClient ?: defaultHttpClient()
+            resolveHttpClient(httpClient, timeout)
         ),
         UuidSecretGenerator()
     )

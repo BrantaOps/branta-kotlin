@@ -17,15 +17,17 @@ Invariants that break silently. Check them before you change `verify` or `addPay
 - `src/test/resources/fixtures/native-eth-uris.json` is the native ETH URI vector list shared by every Branta SDK. Change a vector in all of them together.
 - `src/test/resources/fixtures/spark-invoices.json` is the Spark invoice list shared by every Branta SDK: parse vectors (what is and is not an invoice) and the derived-key vector (secret and ciphertext). Change a vector in all of them together.
 - `src/test/resources/fixtures/brand-lookups.json` is the shared-key brand lookup list shared by every Branta SDK: the raw GET body and what `verify` must expose. Change a case in all of them together.
-- Keep parity with every 4.x Branta SDK. A public method added or changed here is mirrored in each of them.
+- Keep parity with every 5.x Branta SDK. A public method added or changed here is mirrored in each of them.
 
 ## Kotlin specifics
 
 - A logo-domain mismatch throws `BrantaPaymentException`.
 - `DestinationType` is only what `addPayment` accepts. There is no `usdc_ton`. It waits on a named TON USDC jetton master.
 - `hmacSecret` signs `POST /v2/payments` for platforms with Require HMAC on. It is not deprecated. For parent platforms, a shared `apiKey` plus `setBrand` replaces the deprecated per-client HMAC flow.
-- `setBrand(name, logoUrl, logoLightUrl)` is the method and `brand` is the wire field. `setChildPlatform` and `Payment.childPlatform` stay only as `@Deprecated` (warning level) aliases; `setChildPlatform` delegates to `setBrand`. Never send `child_platform`. Internal code reads the effective brand through `Payment.effectiveBrand()` (`brand`, else `childPlatform`), and parsing accepts `brand` or `child_platform` (brand wins) and mirrors it into both properties.
-- The default OkHttp client uses a 30s call/connect/read/write timeout. CI gates Sources line coverage at ≥80% via Kover.
+- `setBrand(name, logoUrl, logoLightUrl)` is the method and `brand` is the wire field. `setChildPlatform`, `Payment.childPlatform`, and `effectiveBrand` were removed in 5.0. Only `brand` is read and sent. Parsing ignores `child_platform`, and logo-domain checks use only `brand`.
+- Hosts: production `https://api.branta.pro`, staging `https://api.staging.branta.pro`, localhost `http://localhost:3000`. Unset environment means staging.
+- A prefixed key (`branta_live_` Production, `branta_staging_` Staging, `branta_dev_` Localhost, case-sensitive) that does not match the environment the call goes to (per-call override, then constructor, then staging) makes `addPayment` throw `BrantaPaymentException` with `reason == BrantaPaymentReason.ApiKeyWrongEnvironment` (`wire` is `api_key_wrong_environment`), and `isApiKeyValid` return `false`, before any request. A missing key is still `Unauthorized` first. Unprefixed keys are not checked. The message never contains the key. `verify` uses no key.
+- `timeout: java.time.Duration?` on the `BrantaService` constructors. Default 30 seconds; null, zero, or negative means the default (never throws). It applies to the default OkHttp client (call/connect/read/write) and to a supplied `httpClient` only when positive. A lookup that times out is `incomplete`. A post that times out throws an `IOException`. CI gates Sources line coverage at ≥80% via Kover.
 
 ## Commands
 

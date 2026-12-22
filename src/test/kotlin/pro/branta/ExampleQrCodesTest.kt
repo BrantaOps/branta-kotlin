@@ -103,7 +103,7 @@ class ExampleQrCodesTest {
         assertEquals(VerifyStatus.Match, result.status)
         val payment = result.payments.single()
         assertEquals("Acme Coffee", payment.platform)
-        assertTrue(payment.platformLogoUrl!!.startsWith("https://staging.guardrail.branta.pro/"))
+        assertTrue(payment.platformLogoUrl!!.startsWith("https://api.staging.branta.pro/"))
         assertNull(payment.platformLogoLightUrl)
         assertEquals("Branta", payment.parentPlatform?.name)
     }

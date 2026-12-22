@@ -1,7 +1,7 @@
 package pro.branta
 
+import pro.branta.enums.BrantaEnvironment
 import pro.branta.enums.DestinationType
-import pro.branta.exceptions.BrantaPaymentException
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
@@ -63,10 +63,32 @@ internal fun Map<String, String>.toUrlFragment(): String {
     }
 }
 
-internal fun BrantaApiOptions?.environmentUrl(override: BrantaApiOptions?): String {
-    val environment = override?.environment ?: this?.environment
-        ?: throw BrantaPaymentException("Branta: environment is a required option.")
-    return environment.url
+/** The environment a call goes to: the per-call override, then the default, then staging when neither is set. */
+internal fun BrantaApiOptions?.effectiveEnvironment(override: BrantaApiOptions?): BrantaEnvironment =
+    override?.environment ?: this?.environment ?: BrantaEnvironment.Staging
+
+internal fun BrantaApiOptions?.environmentUrl(override: BrantaApiOptions?): String =
+    effectiveEnvironment(override).url
+
+// Keys are issued as <prefix><64 hex>. The prefix names the environment that issued the key. Keys issued before
+// prefixes existed have none, and are not checked.
+private val ApiKeyPrefixes = listOf(
+    "branta_live_" to BrantaEnvironment.Production,
+    "branta_staging_" to BrantaEnvironment.Staging,
+    "branta_dev_" to BrantaEnvironment.Localhost
+)
+
+/** The environment a key was issued for (case-sensitive prefix), or null for a key with no recognized prefix. */
+internal fun apiKeyEnvironment(apiKey: String): BrantaEnvironment? =
+    ApiKeyPrefixes.firstOrNull { apiKey.startsWith(it.first) }?.second
+
+/** Why [apiKey] cannot be used in the environment a call goes to, or null if it can. Never contains the key. */
+internal fun BrantaApiOptions?.wrongEnvironmentMessage(apiKey: String, override: BrantaApiOptions?): String? {
+    val keyEnvironment = apiKeyEnvironment(apiKey) ?: return null
+    val environment = effectiveEnvironment(override)
+    if (keyEnvironment == environment) return null
+    return "This API key was issued for ${keyEnvironment.label} but the SDK is set to ${environment.label}. " +
+        "Use a ${environment.label} key, or change the environment."
 }
 
 internal fun BrantaApiOptions?.apiKey(override: BrantaApiOptions?): String? =

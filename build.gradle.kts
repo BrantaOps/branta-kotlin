@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "pro.branta"
-version = "4.8.0"
+version = "5.0.0"
 
 kotlin {
     jvmToolchain(11)

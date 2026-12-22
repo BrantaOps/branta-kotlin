@@ -72,6 +72,41 @@ val payment = PaymentBuilder()
     .build()
 ```
 
+### API key and environment
+
+A key starts with the environment that issued it: `branta_live_` (Production), `branta_staging_` (Staging), `branta_dev_` (Localhost). If it does not match `environment`, `addPayment` throws before sending anything, and `isApiKeyValid` returns `false`.
+
+```kotlin
+try {
+    service.addPayment(payment)
+} catch (e: BrantaPaymentException) {
+    if (e.reason == BrantaPaymentReason.ApiKeyWrongEnvironment) {
+        // "This API key was issued for Production but the SDK is set to Staging. ..."
+    }
+}
+```
+
+A key with no prefix is not checked. An unset `environment` is staging.
+
+### Timeout
+
+Each HTTP call times out after 30 seconds. Set another limit with `timeout`:
+
+```kotlin
+val service = BrantaService(
+    environment = BrantaEnvironment.Production,
+    timeout = Duration.ofSeconds(10)
+)
+```
+
+Null, zero, or negative means 30 seconds. A lookup that times out is `incomplete`. A post that times out throws an `IOException`. It also applies to an `httpClient` you pass in, when it is positive. In that case the SDK copies your client and sets its call, connect, read, and write timeouts all to this one value, replacing any finer settings you made. Leave `timeout` unset to keep your own.
+
+### Upgrading from 4.x
+
+- Use a key that matches the environment.
+- Replace `setChildPlatform` with `setBrand`, and `payment.childPlatform` with `payment.brand`.
+- Hosts are now `api.branta.pro` and `api.staging.branta.pro`. Set `environment` and do not hard-code a host.
+
 ### HMAC signing
 
 Create a Secret in Guardrail and set it as `hmacSecret`. The service signs each `addPayment`. Keep it server-side. See [HMAC signing](https://developer.branta.pro/setup/receive/hmac-signing).

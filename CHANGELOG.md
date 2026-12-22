@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-22
+
+### Changed
+- **Breaking:** `BrantaEnvironment` hosts. Production is `https://api.branta.pro` and staging is `https://api.staging.branta.pro`. They were `https://guardrail.branta.pro` and `https://staging.guardrail.branta.pro`. Localhost is unchanged. An unset environment is still staging.
+- **Breaking:** an API key issued for one environment is rejected in another, before any request. A key is `branta_live_…` (Production), `branta_staging_…` (Staging), or `branta_dev_…` (Localhost). If the prefix does not match the environment, `addPayment` throws a `BrantaPaymentException` whose `reason` is `BrantaPaymentReason.ApiKeyWrongEnvironment` (`api_key_wrong_environment`), and `isApiKeyValid` returns `false`. The message never contains the key. A key with no prefix, issued before prefixes existed, is not checked. `verify` sends no key and is unchanged.
+
+### Added
+- `BrantaPaymentException.reason`, a `BrantaPaymentReason?` with a `wire` string. It is `null` except for `ApiKeyWrongEnvironment`. `BrantaPaymentException(message)` still compiles.
+- `timeout: java.time.Duration?` on the `BrantaService` constructors sets the wall-clock limit for each HTTP call. The default is 30 seconds, and `null`, zero, or negative means the default. It applies to the default HTTP client, and to a supplied `httpClient` when it is positive. A lookup that times out is `incomplete`. A post that times out throws an `IOException`.
+
+### Removed
+- **Breaking:** `Payment.childPlatform`, `PaymentBuilder.setChildPlatform`, and the internal `effectiveBrand`, deprecated since `brand` was added in 4.5.0. Use `brand` and `setBrand`. The SDK ignores `child_platform` in a response.
+
+### Upgrading from 4.x
+- Use a key that matches the environment, or change the environment. Check `reason == BrantaPaymentReason.ApiKeyWrongEnvironment` to tell this apart from other failures.
+- Replace `setChildPlatform(name, logoUrl, logoLightUrl)` with `setBrand(name, logoUrl, logoLightUrl)`, and `payment.childPlatform` with `payment.brand`.
+- Stop pinning the old `guardrail.branta.pro` hosts. Set `environment` and the SDK picks the host.
+- Raise the dependency to `pro.branta:branta:5.0.0`.
+
 ## [4.8.0] - 2026-12-07
 
 ### Added
