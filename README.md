@@ -15,7 +15,7 @@ Use the latest version from Maven Central.
 
 ```kotlin
 dependencies {
-    implementation("pro.branta:branta:5.0.0")
+    implementation("pro.branta:branta:<version>")
 }
 ```
 
@@ -99,7 +99,7 @@ val service = BrantaService(
 )
 ```
 
-Null, zero, or negative means 30 seconds. A lookup that times out is `incomplete`. A post that times out throws an `IOException`. It also applies to an `httpClient` you pass in, when it is positive.
+Null, zero, or negative means 30 seconds. A lookup that times out is `incomplete`. A post that times out throws an `IOException`. It also applies to an `httpClient` you pass in, when it is positive. In that case the SDK copies your client and sets its call, connect, read, and write timeouts all to this one value, replacing any finer settings you made. Leave `timeout` unset to keep your own.
 
 ### Upgrading from 4.x
 

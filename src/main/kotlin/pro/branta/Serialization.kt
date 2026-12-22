@@ -19,6 +19,7 @@ import pro.branta.enums.DestinationType
 import pro.branta.models.Destination
 import pro.branta.models.Payment
 import pro.branta.models.Platform
+
 private val json = Json { explicitNulls = false }
 
 internal fun paymentToJson(payment: Payment): String =
