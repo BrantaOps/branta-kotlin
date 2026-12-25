@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - **Breaking:** `Payment.childPlatform`, `PaymentBuilder.setChildPlatform`, and the internal `effectiveBrand`, deprecated since `brand` was added in 4.5.0. Use `brand` and `setBrand`. The SDK ignores `child_platform` in a response.
 
+### Fixed
+- `verifyUrl` no longer carries a readable destination. Opening the link sends its path to Branta. A bolt11, Ark, silent payment, or Spark invoice now links its encrypted value instead of the readable one, including on `incomplete`. An `ethereum:`, `solana:`, `tron:`, or `ton:` URI that the SDK cannot bind used to put the whole URI in the link, including any `branta_secret` in it. A result with nothing safe to link, such as a raw on-chain address, now has an empty `verifyUrl`, so show no link for it.
+
 ### Upgrading from 4.x
 - Use a key that matches the environment, or change the environment. Check `reason == BrantaPaymentReason.ApiKeyWrongEnvironment` to tell this apart from other failures.
 - Replace `setChildPlatform(name, logoUrl, logoLightUrl)` with `setBrand(name, logoUrl, logoLightUrl)`, and `payment.childPlatform` with `payment.brand`.
