@@ -96,18 +96,17 @@ class BrantaService internal constructor(
 
     suspend fun verify(input: String, options: BrantaApiOptions? = null): VerifyResult {
         val parser = QrParser(input)
-        val lookup = parser.onChainEncryptionText ?: parser.destination ?: ""
         try {
             val expectedOnChainAddress = uniformOnChainAddress(parser)
             if (parser.hasUnverifiableInstruction) {
-                return VerifyResult(VerifyStatus.Unknown, buildVerifyUrl(options, lookup))
+                return VerifyResult(VerifyStatus.Unknown, unresolvedVerifyUrl(parser, options))
             }
             if (parser.hasBrantaParams()) {
                 val additionalValues = parser.destinations
                     .filter { it.value.getDerivedKeyType() != null }
                     .map { it.value }
                 if (expectedOnChainAddress == null && additionalValues.isEmpty()) {
-                    return VerifyResult(VerifyStatus.Unknown, buildVerifyUrl(options, lookup))
+                    return VerifyResult(VerifyStatus.Unknown, unresolvedVerifyUrl(parser, options))
                 }
                 val lookedUp = lookupByBrantaId(
                     parser.onChainEncryptionText!!,
@@ -120,16 +119,16 @@ class BrantaService internal constructor(
                 return toVerifyResult(lookedUp.first, lookedUp.second)
             }
             val destination = parser.destination
-                ?: return VerifyResult(VerifyStatus.Unknown, buildVerifyUrl(options, lookup))
+                ?: return VerifyResult(VerifyStatus.Unknown, unresolvedVerifyUrl(parser, options))
             if (destination.getDerivedKeyType() == null) {
-                return VerifyResult(VerifyStatus.Unknown, buildVerifyUrl(options, destination))
+                return VerifyResult(VerifyStatus.Unknown, unresolvedVerifyUrl(parser, options))
             }
             val lookedUp = lookupByDerivedKey(destination, options)
             return toVerifyResult(lookedUp.first, lookedUp.second)
         } catch (_: TamperedException) {
-            return VerifyResult(VerifyStatus.Tampered, buildVerifyUrl(options, lookup))
+            return VerifyResult(VerifyStatus.Tampered, unresolvedVerifyUrl(parser, options))
         } catch (_: IncompleteException) {
-            return VerifyResult(VerifyStatus.Incomplete, buildVerifyUrl(options, lookup))
+            return VerifyResult(VerifyStatus.Incomplete, unresolvedVerifyUrl(parser, options))
         }
     }
 
@@ -192,8 +191,7 @@ class BrantaService internal constructor(
         options: BrantaApiOptions?
     ): Pair<List<Payment>, String> {
         val normalizedDestination = destinationValue.lowercase()
-        val key = normalizedDestination.toNormalizedHash()
-        val lookupValue = AesEncryption.encrypt(normalizedDestination, key, deterministicNonce = true)
+        val lookupValue = derivedLookupValue(normalizedDestination)
         val payments = client.getPayments(lookupValue, options)
         val keys = linkedMapOf<String, String>()
         val bound = mutableListOf<Payment>()
@@ -201,6 +199,28 @@ class BrantaService internal constructor(
             if (decryptDerivedKeyDestinations(payment, normalizedDestination, keys)) bound.add(payment)
         }
         return bound to buildVerifyUrl(options, lookupValue, keys)
+    }
+
+    private fun derivedLookupValue(normalizedDestination: String): String =
+        AesEncryption.encrypt(normalizedDestination, normalizedDestination.toNormalizedHash(), deterministicNonce = true)
+
+    /**
+     * The link for a result that did not come back from a lookup. It carries `branta_id` or an encrypted value, never a
+     * readable destination, because opening the link sends its path to Branta. Empty when there is neither.
+     * Not `suspend`, so the catch cannot swallow a coroutine cancellation.
+     */
+    private fun unresolvedVerifyUrl(parser: QrParser, options: BrantaApiOptions?): String {
+        val brantaId = parser.onChainEncryptionText
+        if (!brantaId.isNullOrEmpty()) return buildVerifyUrl(options, brantaId)
+
+        val destination = parser.destination
+        if (destination == null || destination.getDerivedKeyType() == null) return ""
+        return try {
+            buildVerifyUrl(options, derivedLookupValue(destination.lowercase()))
+        } catch (_: Exception) {
+            // A missing link is better than a readable one, and the status still stands.
+            ""
+        }
     }
 
     private fun decryptDestinations(

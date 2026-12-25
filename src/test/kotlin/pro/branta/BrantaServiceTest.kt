@@ -1,5 +1,8 @@
 package pro.branta
 
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -61,7 +64,58 @@ class BrantaServiceTest {
         val result = service(client).verify(address)
         assertEquals(VerifyStatus.Unknown, result.status)
         assertTrue(client.lookups.isEmpty())
-        assertTrue(result.verifyUrl.contains("/v2/verify/"))
+        assertEquals("", result.verifyUrl)
+    }
+
+    /** The link for a derived-key value: the same ciphertext the lookup sends, never the value. */
+    private fun derivedVerifyUrl(value: String): String {
+        val cipher = AesEncryption.encrypt(value, value.toNormalizedHash(), deterministicNonce = true)
+        return "http://localhost:3000/v2/verify/${encodeUriComponent(cipher)}"
+    }
+
+    @Test
+    fun `an unknown address or text has no verify url`() = runTest {
+        val client = FakeClient()
+        for (input in listOf("bitcoin:$address", swappedPolygonAddr, "not a payment")) {
+            val result = service(client).verify(input)
+            assertEquals(VerifyStatus.Unknown, result.status, input)
+            assertEquals("", result.verifyUrl, input)
+        }
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `an incomplete derived key lookup links the encrypted value`() = runTest {
+        for (value in listOf(bolt11, "ark1test", "sp1test", "spark1" + "q".repeat(95))) {
+            val client = FakeClient()
+            client.failIncomplete = true
+            val result = service(client).verify(value.uppercase())
+            assertEquals(VerifyStatus.Incomplete, result.status, value)
+            assertEquals(derivedVerifyUrl(value), result.verifyUrl, value)
+            assertEquals(1, client.lookups.size, value)
+        }
+    }
+
+    @Test
+    fun `an invoice with an unverifiable instruction links the encrypted value`() = runTest {
+        val client = FakeClient()
+        val result = service(client).verify("lightning:$bolt11?lno=lno1example")
+        assertEquals(VerifyStatus.Unknown, result.status)
+        assertEquals(derivedVerifyUrl(bolt11), result.verifyUrl)
+        assertTrue(client.lookups.isEmpty())
+    }
+
+    @Test
+    fun `an encryption failure leaves the verify url empty and keeps the status`() = runTest {
+        mockkObject(AesEncryption)
+        try {
+            every { AesEncryption.encrypt(any(), any(), any()) } throws Exception("Encryption failed")
+            val result = service(FakeClient()).verify("lightning:$bolt11?lno=lno1example")
+            assertEquals(VerifyStatus.Unknown, result.status)
+            assertEquals("", result.verifyUrl)
+        } finally {
+            unmockkObject(AesEncryption)
+        }
     }
 
     @Test
@@ -99,6 +153,8 @@ class BrantaServiceTest {
         val result = service(client).verify("bitcoin:bc1qother?branta_id=${encodeUriComponent(cipher)}&branta_secret=$secret")
         assertEquals(VerifyStatus.Tampered, result.status)
         assertTrue(result.payments.isEmpty())
+        // `branta_id` is already encrypted, so it is what the link carries.
+        assertEquals("http://localhost:3000/v2/verify/${encodeUriComponent(cipher)}", result.verifyUrl)
     }
 
     @Test
@@ -261,6 +317,7 @@ class BrantaServiceTest {
         )
         val tampered = service(client).verify(bolt11)
         assertEquals(VerifyStatus.Tampered, tampered.status)
+        assertEquals(derivedVerifyUrl(bolt11), tampered.verifyUrl)
     }
 
     @Test
